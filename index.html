@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Skybreaker</title>
+<meta name="claude:search" content="Skybreaker is a 3D superhero sandbox game played in the browser: fly at supersonic speed over a city, smash straight through skyscrapers, lift and throw cars, buses, people and chunks of the street, and topple buildings that crash into each other. A large city with parks, a waterfront pier, a port, traffic, trains, boats, crowds, weather and time of day. It also has a ring racing time trial, six original heroes with their own stats and finishers, achievements, statistics and settings. Similar to open-world flying superhero destruction games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="css/ui.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<canvas id="fx"></canvas>
+<div id="loading">
+  <div class="logo"><svg viewBox="0 0 40 40"><path d="M20 3l15 8-15 26L5 11z" fill="#f4b62e"/><path d="M20 10l8 4-8 14-8-14z" fill="#0b1530"/></svg><span>SKY<b>BREAKER</b></span></div>
+  <div class="loadbar"><div id="loadBar"></div></div>
+  <div id="loadTxt">Loading engine</div>
+  <div id="loadErr"></div>
+</div>
+<div id="menu" class="hidden"></div>
+<div id="hud" class="hidden"></div>
+<div id="touch" class="hidden"></div>
+<div id="modal" class="hidden"></div>
+<div id="toasts"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="document.getElementById('loadTxt').textContent='The 3D engine could not load';document.getElementById('loadErr').textContent='Check your connection and reload the page.'"></script>
+<script src="js/core.js"></script>
+<script src="js/sky.js"></script>
+<script src="js/facades.js"></script>
+<script src="js/destruction.js"></script>
+<script src="js/map.js"></script>
+<script src="js/npc.js"></script>
+<script src="js/heroes.js"></script>
+<script src="js/game.js"></script>
+<script src="js/hero.js"></script>
+<script src="js/props.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

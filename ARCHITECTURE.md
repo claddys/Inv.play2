@@ -1,0 +1,92 @@
+# Skybreaker architecture and ownership
+
+Skybreaker is a browser game: plain `<script>` files (no modules, no build), three.js **r128** UMD from cdnjs, everything sharing one global `window.SB`.
+Several agents work on it **at the same time**. Each file has one owner. **Only edit files you own.** If you need a change in a file you don't own,
+write the request in your notes file (see the end of this document) and code defensively until it lands.
+
+## Load order (index.html)
+
+```
+three.min.js → core.js → sky.js → facades.js → destruction.js → map.js → npc.js → heroes.js → game.js → hero.js → props.js → ui.js → main.js
+```
+
+Code that runs **at load time** may only use files loaded before it. Code that runs later (inside functions called from the frame loop or from `main.js`) can use anything.
+New files are welcome: create them, then list them in your notes with where they go in the load order. The lead adds the `<script>` tag.
+
+## Owners
+
+| Agent | Files (create more as needed) |
+|---|---|
+| **Physics** (destruction, collisions, debris, pickup/throw, environment damage) | `js/destruction.js`, `js/props.js` |
+| **Map** (layout, land use, buildings, ground) | `js/map.js`, `js/facades.js`, and only the `/* world constants */` block in `js/core.js` |
+| **Character models** | `js/heroes.js` |
+| **Animation & flight** (animation, flight physics, acceleration, combat movement, character-select integration, input, camera) | `js/hero.js` |
+| **NPC & environment** (civilians, vehicles incl. trains and boats, traffic, traffic/street lights, sky, clouds, weather) | `js/npc.js`, `js/sky.js` |
+| **Lead** (integration) | `index.html`, `js/core.js` (except the block above), `js/game.js`, `js/ui.js`, `css/ui.css`, `js/main.js`, this file |
+
+## Namespaces
+
+- `SB.C` constants (`CW`=5 m cell width, `CH`=4 m cell height, `BLOCKS`, `PITCH`=70 m block pitch, `GX/GY/GZ` grid size, `WORLD`, `HALF`, `GRAV`).
+- `SB.U` helpers: `V3, Qt, rnd, clamp, lerp, sstep, col(hex→linear Color), M(x,y,z,rx,ry,rz,sx,sy,sz)→Matrix4, merge([[geo,hex,matrix]...])→vertex-coloured geometry, lathe, capsule, cnv(w,h)→[canvas,ctx], noise, store, UP, ONE`.
+- `SB.renderer, SB.scene, SB.camera, SB.sun, SB.hemi, SB.sunDir, SB.updateSun(center)`, `SB.FX` (particles `fire`/`smoke` with `.emit(...)`, `puff, boom, glass, ring, cone, crater, flash, shake`), `SB.audio` (`boom, crunch, rumble, whoosh, sonic, ring, ui, beep`), `SB.settings`, `SB.profile`, `SB.mkProp(type, fields)`.
+- `SB.W` world: facades + destruction + map. `SB.A` actors: npc + heroes. `SB.G` game: game + hero + props. `SB.Sky`, `SB.UI`.
+- Colours: the renderer outputs sRGB. Always build material colours with `U.col('#hex')` (linear). Canvas textures need `encoding = THREE.sRGBEncoding`.
+
+## Contracts between agents
+
+### Map → everyone: `SB.W.map` (set in map.js; fields must exist at load time, values filled by `W.generate()`)
+- `showcase: V3` menu platform position (must stay in open air with a view of the city), `spawn: V3` sandbox start, `raceStart: V3`.
+- `raceCourse: V3[]` ring centres for Racing, roughly 2 km of flying between buildings (rings are 9 m radius).
+- `lanes: [{ax:'x'|'z', o, dir:±1, from, to}]` straight traffic lanes. Cars wrap from `to` back to `from`.
+- `intersections: [{x, z, lanes?}]` for traffic lights. `blocks: [{x0, z0, x1, z1}]` city blocks (inner edge of the sidewalk) for street lights.
+- `walkways: [{ax, o, from, to}]` sidewalk lines for pedestrians. Optional richer `paths` too.
+- `parking: [{x, z, ry}]` parked-car spots. `rail: [{points: V3[], elevated: bool}]` train lines. `boatRoutes: [V3[] closed loop]` on water.
+- `surfaceAt(x, z) → 'road'|'sidewalk'|'grass'|'lot'|'plaza'|'water'|'sand'|'pier'|'void'`. `isWater(x,z)`. `waterLevel` (y of the water surface; ground is y = 0).
+- `W.groundMaterials: Material[]`: every ground-surface material the map creates (roads, grass, lots...). The physics agent may patch these (for holes). Don't use `onBeforeCompile` on them without chaining the previous one.
+- `W.generate()` lays out the city. It must call `W.beginCity()`, any number of `W.addBuilding(x0, z0, w, d, h, style)` (grid cell coords; style = index into `W.STYLES`), `W.addRoofProp`, `W.addFurn`, then `W.endCity()`, then `W.drawMapBase()`.
+- Minimap: `W.mapBase` canvas covering the world at `W.MAPK` px per metre, origin at (−HALF, −HALF). `W.markMapDown(building)`.
+
+### Physics: `SB.W` (destruction.js) and `SB.G` (props.js)
+- Building grid: `W.grid`, `W.gi(x,y,z)`, `W.cX/cY/cZ/cB/cAlive`, `W.wx(i)` (cell→world), `W.toI(x)`, `W.toY(y)`, `W.blds` (`{id, style, start, end, cx, cz, w, d, h, x0, z0, down, dc}`).
+- `W.destroySphere(p, R, dir, speed) → cells destroyed`, `W.cellAt(p)`, `W.nearestCell(p, reach)`, `W.killCell(i, mode, dir, spd)`, `W.carveGround(p, R)`, `W.makeChunk(cells)`.
+- `W.hitFurniture(p, R, vx, vz)`, `W.registerFurn({name, geo, mat?, max, h, debris:[r,g,b], size, beam, leaves}) → typeId`, `W.addFurn(typeId, x, z, ry, scale)`, `W.FTYPES`.
+- `W.spawnDebris(...)`, `W.addRubble(x, z, s, color)`, `W.pushDebris(p, R, power)`, `W.update*` functions called by the loop, `W.flush()`, `W.clearDynamic()`, `W.processDirty(n)`.
+- Ground damage (new): `W.groundHeightAt(x, z)` (0 normally, negative inside holes/craters) and `W.clearGroundDamage()` (called on rebuild).
+- props.js: `G.launch(prop, vx, vy, vz)`, `G.explodeCar(car, delay?)`, `G.impulse(p, R, power, chain, skip)`, `G.shockwave(p, R)`, `G.grabOrThrow()`, `G.grabHint() → string`, `G.updateHeld(dt)`, `G.updateProps(dt, time)`, `G.props` (array of loose chunks/slabs; clear with `.length = 0`).
+  Physics may add `G.throwHeld()` / `G.grab()` split versions so the animation agent can time the release.
+
+### Props (cars, people, chunks) shared by NPC and physics
+Created with `SB.mkProp(type, fields)`: `{type:'car'|'person'|'slab'|'chunk'|..., pos:V3, vel:V3, q:Quaternion, av:V3 (spin), r (radius), hy (half height), mass, state, t}`.
+- NPC owns the states `drive`, `stop`, `parked`, `walk`, `flee`, `down` and moves them in `A.updateNPC(dt, time)`.
+- Physics owns `held`, `fly`, `rest` (moved in `G.updateProps` / `G.updateHeld`). When a person lands, physics sets `down`; NPC turns `down` back into `flee`.
+- Cars: `vt, i, T:{name, mesh, len, r, hy, mass}, lane, burnt, boomT, fireT`. `A.burnCar(c)` darkens it. Grabbable vehicles live in `A.cars`; people in `A.people`.
+- `A.writeInstances()` writes every prop's matrix from `pos`/`q` (called each frame).
+
+### Character models → animation: `SB.A` (heroes.js)
+- `A.HEROES[]` roster entries: `{id, name, role, blurb, accent:'#hex', stats:{strength, speed, durability, power, intelligence} (1–10), abilities:[string], size:'hero'|'brute', height (m), special:'none'|'explode'|'beam'|'energy'|'rage'|..., trail:[r,g,b]}` plus any look data. Physics numbers (cruise, boost, radius, throw, slam) are derived from stats by hero.js. Roster entries may keep them as overrides.
+- `A.buildHero(D) → rig`. The rig is a `THREE.Group` tree:
+  - `root` positioned at the hero's centre. Rest pose: standing, arms hanging along −Y, every joint rotation = 0. Character faces **+Z**, up is **+Y**, the character's **left is +X**.
+  - Pivots (Object3D at the joint position, children follow): `hips` (whole body), `spine`, `chest`, `neck`, `head`, `shoulderL/R`, `elbowL/R`, `wristL/R`, `hipL/R`, `kneeL/R`, `ankleL/R`. Optional `cape` (Mesh plus `capeBase` Float32Array of its rest positions), `extras` (ponytail, tail... as pivots).
+  - Numbers: `rig.height`, `rig.footY` (sole y relative to root, negative), `rig.headY` (eye height relative to root), `rig.handR`/`rig.handL` (Object3D at the palm, for holding things).
+  - Materials: may use `scene.environment`. Keep each hero under about 25 draw calls (merge static parts).
+- `A.SHOW` platform position and `A.platform` group, used by the menus.
+
+### Animation & flight: `SB.G` (hero.js)
+- `G.hero` (state object from game.js: `pos, vel, q, held, D, idx, model, dash, dashCd, slam, ...`; add fields freely), `G.heroUpdate(dt)`, `G.pose(dt, time, showcase)`, `G.playCamera(dt)`, `G.showCamera(dt, time)`, `G.camBasis()`, `G.steer(dt)`, `G.setHero(i, preview)`, `G.getYaw()`, `G.look(yaw, pitch)`, `G.smash()`, `G.slam()`, `G.isTouch()`, `G.touchLook(dx, dy)`, `G.tryLock()`, `G.release()`, `G.boosting`, input handlers. Uses `G.K` (keys down) and `G.T` (touch state) objects from game.js.
+- The menu "view" (`G.st.view`: 'home'|'play'|'character') drives `showCamera`. The UI calls `G.setHero(i, true)` to preview and `G.setHero(i)` to select.
+
+### NPC & environment: `SB.A` (npc.js), `SB.Sky` (sky.js)
+- `A.initTraffic()` (spawns vehicles and people, places street lights and traffic lights), `A.updateNPC(dt, time)`, `A.writeInstances()`, `A.burnCar(c)`, `A.cars`, `A.people`.
+- `SB.Sky.update(cameraPos, dt)` every frame, `SB.Sky.setWeather(name)` / `SB.Sky.weathers` (list of names) / optional time of day. The sky may change `SB.sun`, `SB.hemi`, `scene.fog` colours at run time.
+
+### Lead: game.js, ui.js, main.js
+- `G.st` (mode 'menu'|'sandbox'|'race', `paused`, score...), `G.live()`, `G.addPts(n, label)`, `G.comboAdd(k)`, `G.unlock(id)`, `G.onBlocks(n)`, `G.onTowerDown(b, n, pos)`, `G.shakeAt(p, a)`, `G.race`, `G.buildRace()`, `G.capture`, `G.portrait`, the frame loop `G.frame` (order: hero → held → race → `A.updateNPC` → `G.updateProps` → `W.updateGroups` → `W.processDirty` → `W.updateDebris` → particles → `A.writeInstances` → pose/camera → `W.flush` → `SB.UI.tick` → render).
+- Boot (main.js): `applySettings → W.generate → A.initTraffic → writeInstances → flush → G.buildRace → portraits → thumbnails → menu`.
+
+## Rules for everyone
+- three.js r128 only (no newer APIs; `examples/js` addons only from `https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/...` and only if the lead agrees). No other network loads: textures are drawn on canvases or built procedurally. No images, no audio files.
+- Performance: it must hold 60 fps on a mid-range laptop. Use `InstancedMesh` for anything repeated, merge static geometry, avoid per-frame allocations, and keep shadow casters reasonable.
+- Original designs only. No characters, logos or names from existing franchises (no Invincible, Marvel, DC...), even renamed.
+- Keep the game loadable at every step: save files in syntactically valid states (`node --check js/<file>.js`).
+- **Testing:** a dev server serves the live files at `http://localhost:8766/`. Open **your own** tab (`tabs_create`, then `navigate` it to that address). Never close or navigate tabs you didn't create, and close yours when done. Use `read_console_messages` and `javascript_tool` (e.g. `SB.G.startSandbox()`, `SB.G.hero.pos.set(...)`, `SB.W.generate()`). Background tabs run few frames, so call functions directly to check logic. After editing `index.html` the lead runs `refresh.sh`. Other agents edit at the same time, so an error in a file you don't own isn't yours: note it and carry on.
+- Notes: write `/private/tmp/claude-501/s/330934649471/scratchpad/notes/<agent>.md` with (1) what you built, (2) API you added or changed, (3) requests for the lead or other agents, (4) new files and their load-order position, (5) known issues.
