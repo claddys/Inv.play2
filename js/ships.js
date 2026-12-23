@@ -10,7 +10,7 @@
   const { clamp, lerp, sstep, col, cnv } = SB.U;
   const V3 = THREE.Vector3, M4 = THREE.Matrix4, PI = Math.PI, TAU = PI * 2;
   const v3 = (x, y, z) => new V3(x, y, z);
-  const ARM = '#a49abd', ARM2 = '#8d83a8', ARMD = '#675e80', MECH = '#3b3650', MECHD = '#28243a', INK = '#0c0a14';
+  const ARM = '#918fb8', ARM2 = '#7b78a4', ARMD = '#58547a', MECH = '#35314f', MECHD = '#24213a', INK = '#0c0a14';
   const K_ARM = 0, K_MECH = 1, K_GLOW = 2, K_INK = 3, PARTS = 8;
   let seed = 1;
   const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -176,7 +176,7 @@
     B.plate = (L, poly, q = {}) => {
       const h = q.h === undefined ? B.ph : q.h, b = q.b === undefined ? Math.min(h * .6, B.ph * .8) : q.b, w = q.w === undefined ? B.lw : q.w, d = q.d === undefined ? h * .5 : q.d;
       const lift = q.lift || (() => 0), kind = q.k === undefined ? K_ARM : q.k, c = C(q.c || ARM), F = [];
-      const hi = C(q.edge || c.clone().lerp(C('#ffffff'), .22)), lo = c.clone().multiplyScalar(.62), fl = L.sgn < 0;
+      const hi = C(q.edge || (kind === K_ARM ? c.clone().lerp(C('#d9dcff'), .2) : c.clone().multiplyScalar(1.5))), lo = c.clone().multiplyScalar(.62), fl = L.sgn < 0;
       if (area2(poly) < 0) poly = poly.slice().reverse();
       const at = (p, k) => L.at(p[0], p[1], k + lift(p[0], p[1]));
       const inn = b > 0 ? offset(L, poly, b) : poly, outr = q.solid || q.both ? poly : offset(L, poly, -w), n = poly.length;
@@ -248,15 +248,15 @@
       const P = (p, h) => c.clone().addScaledVector(r, p[0]).addScaledVector(u, p[1]).addScaledVector(n, h);
       const cx = shape.reduce((a, p) => a + p[0], 0) / m, cy = shape.reduce((a, p) => a + p[1], 0) / m, sc = k => shape.map(p => [cx + (p[0] - cx) * k, cy + (p[1] - cy) * k]);
       const o1 = offset(flatL, shape, -f), o2 = offset(flatL, shape, -f * .55), dep = q.dep === undefined ? f * .8 : q.dep, bul = q.bulge === undefined ? f * .5 : q.bulge;
-      const deep = C('#4a10a6'), mid = C('#8b2cf2'), br = C('#c27aff'), hot = C('#f6e2ff'), fc = C(q.c || ARM2), fk = q.k === undefined ? K_ARM : q.k;
+      const deep = C('#4a10a6'), mid = C('#8b2cf2'), br = C('#c27aff'), hot = C('#e2b6ff'), fc = C(q.c || ARM2), fk = q.k === undefined ? K_ARM : q.k;
       const R = [[o1, -dep, 0], [o2, f * .35, 0], [shape, f * .12, 0], [sc(.93), -f * .25, 1], [sc(.55), bul, 1], [sc(.2), bul * 1.25, 1]];
       const cols = [null, null, null, [deep, mid], [mid, br], [br, hot]];
       for (let k = 0; k < R.length - 1; k++) for (let i = 0; i < m; i++) {
         const j = (i + 1) % m, A = R[k], D = R[k + 1], p = [P(A[0][i], A[1]), P(A[0][j], A[1]), P(D[0][j], D[1]), P(D[0][i], D[1])];
         if (k < 3) F.push({ p, k: k === 2 ? K_INK : fk, c: k === 2 ? C(INK) : k ? fc.clone().multiplyScalar(.7) : fc });
-        else { const v = [1, .72, 1.12, .84, .95, .66][i % 6], g = cols[k + 1] || cols[5], a = (k === 3 ? deep : mid).clone().multiplyScalar(v), b = (k === 3 ? mid : br).clone().multiplyScalar(k === 3 ? v : 1.05); F.push({ p, k: K_GLOW, c: [a, a, b, b] }); }
+        else { const v = [1, .72, 1.12, .84, .95, .66][i % 6], g = cols[k + 1] || cols[5], a = (k === 3 ? deep : mid).clone().multiplyScalar(k === 3 ? 1 : v), b = (k === 3 ? mid : br).clone().multiplyScalar(k === 3 ? v : .7 + .3 * v); F.push({ p, k: K_GLOW, c: k === 4 ? b.lerp(a, .45) : [a, a, b, b] }); }
       }
-      for (let i = 0; i < m; i++) F.push({ p: [P([cx, cy], bul * 1.3), P(R[5][0][i], R[5][1]), P(R[5][0][(i + 1) % m], R[5][1])], k: K_GLOW, c: [hot, br, br] });
+      for (let i = 0; i < m; i++) F.push({ p: [P([cx, cy], bul * 1.3), P(R[5][0][i], R[5][1]), P(R[5][0][(i + 1) % m], R[5][1])], k: K_GLOW, c: br.clone().lerp(hot, i % 2 ? .75 : .25) });
       B.add(F, q);
       const s = Math.sqrt(Math.abs(area2(shape)));
       B.light(P([cx, cy], bul + f * .3), n, s * (q.spill || 1.6), q.halo === undefined ? s * .95 : q.halo, q.mir);
@@ -309,10 +309,10 @@
     { // armour: broad brushed tones, engraved lines, chips
       const [c, g] = cnv(N, N); g.fillStyle = '#ececec'; g.fillRect(0, 0, N, N);
       for (let i = 0; i < 26; i++) { const x = rr(0, N), y = rr(0, N), w = rr(60, 200), h = rr(20, 90), a = rr(-.3, .3), d = rand() < .5; wrapD(g, q => { q.translate(x, y); q.rotate(a); q.fillStyle = d ? 'rgba(120,110,140,.13)' : 'rgba(255,255,255,.3)'; q.beginPath(); q.moveTo(-w / 2, -h / 2); q.lineTo(w * .4, -h * .4); q.lineTo(w / 2, h * .3); q.lineTo(-w * .35, h / 2); q.fill(); }); }
-      for (let i = 0; i < 17; i++) {
-        const pts = [[rr(0, N), rr(0, N)]]; let a = Math.round(rr(0, 8)) * PI / 4 + rr(-.12, .12);
-        for (let k = 0; k < 2 + rand() * 2; k++) { const l = rr(30, 120), q = pts[pts.length - 1]; pts.push([q[0] + Math.cos(a) * l, q[1] + Math.sin(a) * l]); a += (rand() < .5 ? -1 : 1) * rr(.5, 1.1); }
-        wrapD(g, q => { q.lineCap = 'round'; for (const [o, s, w] of [[1.8, 'rgba(255,255,255,.8)', 2], [0, 'rgba(38,30,56,.85)', 2.2]]) { q.strokeStyle = s; q.lineWidth = w; q.beginPath(); pts.forEach((p, j) => j ? q.lineTo(p[0], p[1] + o) : q.moveTo(p[0], p[1] + o)); q.stroke(); } });
+      for (let i = 0; i < 8; i++) {
+        const pts = [[rr(0, N), (i + rr(.2, .8)) * N / 8]]; let a = (i % 3 ? 0 : 1) * PI / 2 + rr(-.08, .08) + (rand() < .5 ? PI : 0), s = rand() < .5 ? -1 : 1;
+        for (let k = 0; k < 3; k++) { const l = k === 1 ? rr(18, 44) : rr(60, 150), q = pts[pts.length - 1]; pts.push([q[0] + Math.cos(a) * l, q[1] + Math.sin(a) * l]); a += (k ? -s : s) * .8; }
+        wrapD(g, q => { q.lineCap = 'round'; for (const [o, s, w] of [[1.8, 'rgba(255,255,255,.7)', 1.8], [0, 'rgba(38,30,56,.7)', 1.9]]) { q.strokeStyle = s; q.lineWidth = w; q.beginPath(); pts.forEach((p, j) => j ? q.lineTo(p[0], p[1] + o) : q.moveTo(p[0], p[1] + o)); q.stroke(); } });
       }
       for (let i = 0; i < 46; i++) { const x = rr(0, N), y = rr(0, N), l = rr(3, 15), a = rr(-.6, .6); wrapD(g, q => { q.strokeStyle = rand() < .5 ? 'rgba(60,50,80,.4)' : 'rgba(255,255,255,.7)'; q.lineWidth = 1.4; q.beginPath(); q.moveTo(x, y); q.lineTo(x + l, y + l * a); q.stroke(); }); }
       texA = mk(c);
@@ -321,20 +321,20 @@
       const [c, g] = cnv(N, N); g.fillStyle = '#8c008c'; g.fillRect(0, 0, N, N);
       const G = v => `rgb(${v},0,${v})`;
       for (let i = 0; i < 130; i++) {
-        const x = Math.round(rr(0, 32)) * 16, y = Math.round(rr(0, 32)) * 16, w = 16 * Math.ceil(rr(1, 9)), h = 16 * Math.ceil(rr(.5, 3.5)), v = Math.round(rr(70, 215)), t = rand();
+        const x = Math.round(rr(0, 32)) * 16, y = Math.round(rr(0, 32)) * 16, w = 16 * Math.ceil(rr(1, 6)), h = 16 * Math.ceil(rr(.8, 5)), v = Math.round(rr(70, 215)), t = rand();
         wrapD(g, q => {
           q.fillStyle = G(20); q.fillRect(x - 2, y - 2, w + 4, h + 4); q.fillStyle = G(v); q.fillRect(x, y, w, h); q.fillStyle = G(Math.min(255, v + 45)); q.fillRect(x, y, w, 3);
           if (t < .3) { q.fillStyle = G(28); for (let k = 6; k < w - 4; k += 9) q.fillRect(x + k, y + 5, 4, h - 9); }
           else if (t < .5) { q.fillStyle = G(v * .55 | 0); q.fillRect(x + 5, y + h * .4, w - 10, 3); q.fillRect(x + 5, y + h * .65, w - 10, 3); }
         });
       }
-      for (let i = 0; i < 9; i++) { const y = rr(0, N); wrapD(g, q => { q.fillStyle = G(18); q.fillRect(0, y, N, 9); q.fillStyle = G(150); q.fillRect(0, y + 2, N, 3); }); }
+      for (let i = 0; i < 3; i++) { const y = rr(0, N); wrapD(g, q => { q.fillStyle = G(18); q.fillRect(0, y, N, 9); q.fillStyle = G(150); q.fillRect(0, y + 2, N, 3); }); }
       for (let i = 0; i < 16; i++) { const x = rr(0, N), y = rr(0, N), w = rr(8, 34); wrapD(g, q => { q.fillStyle = '#ffffff'; q.fillRect(x, y, w, 4); }); }
       texM = mk(c);
     }
   }
   const NOISE = `
-    float h3(vec3 p){ p = fract(p * .3183099 + vec3(.1, .2, .3)); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    float h3(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
     float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
       return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }\n`;
   const PART = `attribute vec4 aK; uniform mat4 uPart[${PARTS}];\n`;
@@ -352,9 +352,9 @@
           diffuseColor.rgb *= mix(vec3(1.), tA * tA, isA) * mix(1., .35 + tM.r * 1.5, isM);
           float lamp = isM * smoothstep(.4, .8, tM.g), burn = 0., ember = 0.;
           if (uDam > .001) {
-            float nz = n3(vP * uN) * .6 + n3(vP * uN * 2.7) * .28 + n3(vP * uN * 8.) * .12, th = 1. - .1 - uDam * .52;
-            burn = smoothstep(th, th + .05, nz); ember = burn * (1. - smoothstep(th + .05, th + .1, nz)) * (.5 + .5 * sin(uTime * 3. + vP.x + vP.z * 2.));
-            diffuseColor.rgb *= 1. - burn * (1. - isG) * .82 - smoothstep(th - .12, th, nz) * .28;
+            vec3 dP = vP * uN * 1.5 + 60.; float nz = n3(dP) * .55 + n3(dP * 2.7) * .3 + n3(dP * 8.) * .15, th = .84 - uDam * .42;
+            burn = smoothstep(th, th + .05, nz); ember = smoothstep(th, th + .02, nz) * (1. - smoothstep(th + .02, th + .045, nz)) * (.5 + .5 * sin(uTime * 3. + vP.x + vP.z * 2.));
+            diffuseColor.rgb *= 1. - burn * (1. - isG) * .66 - smoothstep(th - .1, th, nz) * .24;
           }`)
         .replace('gl_FragColor = vec4( outgoingLight', `
           vec3 cN = normalize(normal), cV = normalize(vViewPosition), wN = inverseTransformDirection(cN, viewMatrix);
@@ -364,13 +364,13 @@
             outgoingLight *= mix(.8, 1.08, floor(hl * 6.) / 6.);
             outgoingLight += diffuseColor.rgb * directionalLights[0].color * step(.8, cR) * step(-.1, hl - .5) * .18 * isA;
           #endif
-          outgoingLight += diffuseColor.rgb * vec3(.30, .20, .46) * max(0., .25 - wN.y * .75);   // violet bounce under the hull
+          outgoingLight += diffuseColor.rgb * vec3(.52, .42, .78) * max(0., .25 - wN.y * .75);   // violet bounce under the hull
           float beat = uGlow * (.88 + .12 * sin(uTime * 2.6 + vP.z * .05));
           outgoingLight += vec3(.42, .07, .95) * vK.y * beat * (.16 + diffuseColor.rgb * 1.6);
           outgoingLight = mix(outgoingLight, vec3(.55, .13, 1.) * beat, lamp * .85);
           vec3 gl = vColor * beat * (1. + .25 * step(.35, 1. - cR)) + vec3(.25, .12, .4) * smoothstep(.55, 1., cR) * .5;
           outgoingLight = mix(outgoingLight, gl * (1. - burn * .75), isG);
-          outgoingLight += vec3(1., .32, .55) * ember * .7;
+          outgoingLight += vec3(1., .22, .42) * ember * .6;
           outgoingLight = mix(outgoingLight, vec3(1., .86, 1.), uFlash * .75);
           gl_FragColor = vec4( outgoingLight`);
     };
@@ -415,7 +415,7 @@
       fragmentShader: `uniform vec3 fogColor; uniform float fogNear, fogFar, uTime, uGlow, uDam, uFlash; varying vec2 vQ; varying float vA, vTy, vPh, vD;
         void main() {
           vec3 c; float a;
-          if (vTy < .5) { float r = length(vQ); if (r > 1.) discard; a = pow(1. - r, 2.4) * .5 * vA; c = mix(vec3(.45, .08, 1.), vec3(.85, .6, 1.), pow(1. - r, 5.)); }
+          if (vTy < .5) { float r = length(vQ); if (r > 1.) discard; a = pow(1. - r, 1.7) * .26 * vA; c = mix(vec3(.45, .08, 1.), vec3(.75, .45, 1.), pow(1. - r, 5.)); }
           else if (vTy < 1.5) {
             float e = 1. - abs(vQ.x), y = vQ.y, w = e - y * y * .75; w = clamp(w / .5, 0., 1.);
             a = w * w * (1. - y) * (.8 + .2 * sin(y * 24. - uTime * 40. + vPh * 9.)); c = mix(vec3(.42, .06, 1.), vec3(1., .82, 1.), smoothstep(.55, 1., e) * (1. - y));
@@ -464,7 +464,7 @@
   /* ---- fighter: patrol escort, arrowhead with forward claws ---- */
   DEF.fighter = () => {
     seed = 11; const B = Builder({ tex: 6, ph: .13, lw: .035 });
-    const L = loft([sec(7.2, .08, -.3, -.36, -.42), sec(5, .72, .22, -.25, -.8), sec(2.6, 1.2, .72, -.1, -1.05), sec(0, 1.55, 1.1, .05, -1.05), sec(-2.6, 1.45, 1.0, .1, -.85), sec(-5, .8, .62, .1, -.42), sec(-7.2, .06, .22, .16, .1)], { mirror: true });
+    const L = loft([sec(7.2, .08, -.3, -.36, -.42), sec(5, .85, .26, -.25, -.85), sec(2.6, 1.5, .8, -.1, -1.1), sec(0, 1.95, 1.2, .05, -1.1), sec(-2.6, 1.75, 1.08, .1, -.9), sec(-5, .8, .62, .1, -.42), sec(-7.2, .06, .22, .16, .1)], { mirror: true });
     B.hull(L);
     // nose, canopy, spine
     for (const s of [0]) {
@@ -480,14 +480,15 @@
     B.plate(L, [[3.2, .6], [4.3, 0], [4.7, -2.4], [3.6, -4.6], [3.15, -2]], { c: ARMD });
     B.strip(L, [[2.93, 3.4], [2.93, .6]], .07, .06);
     B.mir = false;
-    B.gem(v3(0, -.55, 5.55), v3(0, -.25, 1), v3(0, 1, 0), [[-.34, .2], [-.2, .38], [.2, .38], [.34, .2], [.22, -.34], [-.22, -.34]], .16, { dep: .5, halo: 1.1 });
+    { const r = (z, w, a, b) => [[-1, a], [-.7, b], [.7, b], [1, a]].map(p => v3(p[0] * w, p[1], z)); B.chunk([r(1.5, .7, -.7, -1.2), r(4, .8, -.5, -1.3), r(5.5, .66, -.4, -1.28)], { c: MECH }); }
+    B.gem(v3(0, -.82, 5.55), v3(0, -.2, 1), v3(0, 1, 0), [[-.42, .2], [-.26, .42], [.26, .42], [.42, .2], [.26, -.36], [-.26, -.36]], .17, { dep: .6, halo: 1.3 });
     // claws: an arm from the shoulder, outer point, forward tip
-    const dro = x => .35 - Math.max(0, x - 2.2) * .26, W = sheet((x, z) => v3(x, dro(x) + (x > 5.6 ? (x - 5.6) * -.25 : 0), z), [1, 2.6, 4, 5.6, 7.2], [-5.5, -2.6, -.6, 1.4, 4], -1);
+    const dro = x => .4 - Math.max(0, x - 2.2) * .34, W = sheet((x, z) => v3(x, dro(x) + (x > 5.6 ? (x - 5.6) * -.25 : 0), z), [1, 2.6, 4, 5.6, 7.2], [-5.5, -2.6, -.6, 1.4, 4], -1);
     B.mir = true;
     B.plate(W, [[1.1, .7], [2.9, 1], [4.3, .4], [5.6, -.6], [4.6, -2.7], [2.6, -3], [1, -2.2]], { solid: true, h: .22, d: .34, c: MECH, k: K_MECH, side: MECHD });
     B.plate(W, [[1.9, -.6], [2.4, -3.4], [3.1, -4.5], [3.5, -3.7], [4.9, -3.1], [4.5, -1.3], [3.2, -.5]], { solid: true, h: .42, d: -.1, b: .2 });
-    B.plate(W, [[4.75, -1.5], [5.2, -3], [7, -.8], [5.7, 1.5], [4.3, 3.9], [4.35, 2.2], [5.1, .5]], { solid: true, h: .36, d: .22, b: .24, under: ARMD });
-    B.plate(W, [[5.3, -.4], [6.1, -.5], [5.3, 1.1], [4.75, 2.1], [5.35, .7]], { h: .46, b: .04, d: -.3, c: '#9a3dff', k: K_GLOW, ink: 0 });
+    B.plate(W, [[4.35, -1.5], [4.9, -3.2], [6.7, -.9], [5.5, 1.4], [3.9, 4.3], [4.0, 2.3], [4.8, .4]], { solid: true, h: .38, d: .1, b: .46, under: ARMD });
+    B.plate(W, [[5, -.6], [5.8, -.7], [5, 1], [4.4, 2.2], [5.05, .5]], { h: .46, b: .04, d: -.3, c: '#9a3dff', k: K_GLOW, ink: 0 });
     B.greeble(W, 2.2, 4.4, -.3, .5, 6, .17);
     B.tube(v3(2.5, -.35, -.4), v3(2.5, -.35, 2.6), .17, .12, 6, { c: MECH }); B.tube(v3(2.5, -.35, 2.5), v3(2.5, -.35, 3.1), .17, .14, 6, { c: ARM2, k: K_ARM });
     thruster(B, v3(2.55, -.1, -3.7), .48, 2, 3.4);
@@ -496,7 +497,7 @@
     B.plate(T, [[-2.7, -.2], [-5.2, -.2], [-7.2, 1.75], [-6, 1.5], [-4, .7]], { both: true, h: .09, b: .12 });
     B.mir = false;
     return { B, foot: 1.6, muz: [[-2.5, -.35, 3.2], [2.5, -.35, 3.2]], ink: .16, noise: .7,
-      hit: [[0, 0, 4.4, 1.3], [0, .1, 1.2, 1.8], [0, .3, -2.6, 1.7], [4.1, 0, -1, 2.1], [-4.1, 0, -1, 2.1]] };
+      hit: [[0,0.1,-0.3,2.1],[0,-0.4,3.4,1.9],[3.4,-0.1,-2.1,1.3],[-3.4,-0.1,-2.1,1.3],[0,0.1,-3.3,1.8],[5.2,-0.6,-0.3,1.3],[-5.2,-0.6,-0.3,1.3],[2.2,-0.1,0.4,1.4],[-2.2,-0.1,0.4,1.4],[4.3,-0.4,2.4,1],[-4.3,-0.4,2.4,1]] };
   };
 
   /* ---- lander: troop transport ---- */
@@ -514,7 +515,7 @@
     B.strip(L, [[0, 9.2], [0, -3.6]], .1, .66, { k: K_INK, mir: false });
     B.mir = true;
     // mandibles: flare off the hull towards the back
-    B.plate(L, [[1.05, 22.7], [2.5, 22.6], [3.05, 19], [3.1, 14], [2.86, 8.8], [2.62, 12], [2.05, 14.5], [1.62, 17.4], [1.2, 20.3]], { solid: true, h: .34, d: .16, lift: (u, z) => Math.max(0, 16 - z) * .2, under: MECHD });
+    B.plate(L, [[1.1, 21.9], [2.5, 21.9], [3.05, 19], [3.1, 14], [2.86, 8.8], [2.62, 12], [2.05, 14.5], [1.62, 17.4], [1.2, 20.3]], { solid: true, h: .34, d: .16, lift: (u, z) => Math.max(0, 16 - z) * .2, under: MECHD });
     B.plate(L, [[1.95, 11.6], [2.55, 11.4], [2.75, 7], [2.7, 2], [2.2, .8], [1.62, 3.2], [2.02, 8.4]], { h: .45, c: ARM2 });
     B.plate(L, [[1.9, .4], [2.65, 1.2], [2.75, -3], [2.4, -8.4], [1.9, -10], [1.62, -5.2], [1.3, -4.4], [1.65, -2]], { h: .42 });
     B.plate(L, [[.9, -5.8], [1.5, -5.4], [1.85, -10.6], [2.3, -14.8], [1.6, -17.2], [.75, -13]], { h: .34, solid: true, d: .05, lift: (u, z) => Math.max(0, -11 - z) * .1 });
@@ -558,8 +559,8 @@
 
     // brow and front core
     const ch = (z, w, yt, yb) => [[-.55, yt], [-1, lerp(yt, yb, .3)], [-.8, lerp(yt, yb, .75)], [-.4, yb], [.4, yb], [.8, lerp(yt, yb, .75)], [1, lerp(yt, yb, .3)], [.55, yt]].map(p => v3(p[0] * w, p[1], z));
-    const Ch = B.chunk([ch(4, 2.4, -1.6, -3.4), ch(9, 2.5, -1.2, -3.9), ch(12.6, 2.1, -.9, -3.5), ch(14, 1.5, -1, -3)], { c: MECH });
-    B.gem(v3(0, -1.95, 14), v3(0, -.12, 1), v3(0, 1, 0), [[-.72, .82], [.72, .82], [1.12, .25], [.6, -.86], [-.6, -.86], [-1.12, .25]], .34, { dep: .7, spill: 3, halo: 3.2 });
+    const Ch = B.chunk([ch(4, 2.4, -1.6, -3.4), ch(9, 2.6, -1.4, -4.1), ch(13.4, 2.3, -1.2, -4), ch(15.4, 1.8, -1.2, -3.6)], { c: MECH });
+    B.gem(v3(0, -2.35, 15.5), v3(0, -.12, 1), v3(0, 1, 0), [[-.8, .95], [.8, .95], [1.3, .3], [.7, -1], [-.7, -1], [-1.3, .3]], .38, { dep: .8, spill: 3, halo: 3.4 });
     B.plate(Ch, [[.1, 1.2], [1.9, 1.3], [2.1, 2.8], [.9, 2.9], [.2, 2.4]], { h: .22, c: ARM2, mir: true });
     // belly bay
     const rampTop = v3(0, -3.0, -3.6);
@@ -584,18 +585,18 @@
     });
     B.part = 0;
     return { B, foot: FOOT, ink: .3, noise: .23, parts, ramp: [0, -FOOT, rampTop.z + 9.6 * Math.cos(parts[5].open) + .8], core: [15.5, -FOOT, 13],
-      muz: [[-11.6, -.9, 4.9], [11.6, -.9, 4.9], [0, -2, 14.8]],
+      muz: [[-11.6, -.9, 4.9], [11.6, -.9, 4.9], [0, -2.4, 16.2]],
       setGear(k, P) {
-        for (let i = 1; i < 5; i++) { const g = parts[i], f = 1 - sstep(0, .7, k); P[i].rotation.set(-g.fx * f * 1.45, 0, g.fz * f * .1); P[i].scale.setScalar(lerp(1, .62, f)); P[i].position.copy(g.p); P[i].position.y += f * .7; }
+        for (let i = 1; i < 5; i++) { const g = parts[i], f = 1 - sstep(0, .7, k); P[i].rotation.set(-g.fx * f * 1.45, 0, g.fz * f * .1); P[i].scale.setScalar(lerp(1, .4, f)); P[i].position.copy(g.p); P[i].position.y += f * 1.3; P[i].position.x *= 1 - f * .35; }
         P[5].position.copy(parts[5].p); P[5].rotation.x = parts[5].open * sstep(.45, 1, k);
       },
-      hit: [[0, 0, 17.5, 2.6], [0, 0, 12, 3.6], [0, .1, 5.5, 4.3], [0, .2, -1.5, 4.4], [0, .2, -8.5, 3.8], [0, .2, -15.5, 2.5], [8, .8, -3, 3.8], [-8, .8, -3, 3.8], [12.4, -.6, -7.5, 3.6], [-12.4, -.6, -7.5, 3.6], [15.6, -2.7, -11.8, 2.3], [-15.6, -2.7, -11.8, 2.3]] };
+      hit: [[0,0,4.8,5.3],[0,0,-5.2,4.8],[0,-1,12.8,4.5],[9.9,0.5,-3.2,2.9],[-9.9,0.5,-3.2,2.9],[11.9,-0.5,-7.2,2.6],[-11.9,-0.5,-7.2,2.6],[0,0,-12.2,3.7],[5.9,1,-0.2,3],[-5.9,1,-0.2,3],[5.9,0.5,-6.8,3],[-5.9,0.5,-6.8,3],[0,-0.5,18.8,2.6],[15.4,-2.5,-10.2,2],[-15.4,-2.5,-10.2,2],[0,0,-18.2,2.4],[0,0,-2.8,5],[10.9,-0.5,0.2,2.3],[-10.9,-0.5,0.2,2.3]] };
   };
 
   /* ---- battleship ---- */
   DEF.battleship = () => {
     seed = 31; const B = Builder({ tex: 17, ph: .42, lw: .1 });
-    const L = loft([sec(37.5, .15, -.9, -1, -1.15), sec(29, 2.4, .7, -.7, -2.1), sec(20, 4.2, 2.4, -.4, -3.4), sec(11, 6, 4, 0, -4.6), sec(3, 7.2, 5.3, .3, -5.6), sec(-7, 7.6, 5.8, .5, -5.8), sec(-17, 6.8, 5.1, .4, -4.9), sec(-26, 4.8, 3.6, .3, -3.2), sec(-37.5, .3, .9, .4, 0)], { mirror: true });
+    const L = loft([sec(37.5, .15, -.9, -1, -1.15), sec(29.5, 3, 1.4, -.6, -2.5), sec(20, 5.2, 3.3, -.3, -3.8), sec(11, 6.8, 4.7, 0, -4.8), sec(3, 7.2, 5.3, .3, -5.6), sec(-7, 7.6, 5.8, .5, -5.8), sec(-17, 6.8, 5.1, .4, -4.9), sec(-26, 4.8, 3.6, .3, -3.2), sec(-37.5, .3, .9, .4, 0)], { mirror: true });
     B.hull(L);
     /* prow: four stepped shells */
     B.plate(L, sym([[0, 37], [2.2, 36.4], [2.95, 31], [2.7, 25], [2.2, 26.6], [1.2, 24.6], [.5, 26.8], [0, 26]]), { mir: false, h: .42 });
@@ -615,19 +616,25 @@
     B.plate(L, [[3.1, -.8], [3.6, 1.6], [4.2, -.6], [4.45, -9], [3.9, -15.4], [3.3, -12.4], [3.1, -13.6]], { h: .7, solid: true, d: 0, lift: (u, z) => Math.max(0, -8 - z) * .14 });
     B.plate(L, [[3.1, -15], [3.7, -17], [4.1, -23], [3.4, -31], [3.05, -26]], { h: .45, c: ARM2 });
     B.plate(L, [[4.5, 1], [5.3, 0], [5.35, -11], [4.7, -16], [4.5, -9]], { h: .4, c: ARMD });
+    // tail: overlapping scales down to the spike
+    B.plate(L, [[.1, -24.6], [.95, -24], [1.7, -27], [1.75, -31.6], [1, -34], [.1, -36.4]], { h: .4, c: ARM2 }); B.plate(L, [[1.85, -30.4], [2.95, -27.6], [2.9, -33], [2, -36.6]], { h: .34 });
+    // second skin on the shoulders, lifted clear at the back
+    B.plate(L, [[1.5, 9.6], [2.3, 9.2], [2.75, 5], [2.6, -3.6], [2.05, -7.6], [1.75, -1], [1.35, 2.6], [1.7, 5.6]], { h: 1.5, b: .4, solid: true, d: -.8, lift: (u, z) => Math.max(0, 2 - z) * .1 });
     B.greeble(L, .3, 2.9, -.4, 1.4, 14, .5); B.greeble(L, .15, 1, -22, -15.6, 12, .5); B.greeble(L, 4.4, 5.8, -20, 10, 34, .5); B.greeble(L, 2, 3, 12, 15, 6, .4);
     B.strip(L, [[2.2, -1.1], [2.9, -1.4]], .4, .1);
     B.mir = false;
 
     /* wings: broad manta arms with forward claws */
-    const W = loft([wsec(4, 8, -14, .4, 4), wsec(9, 8.5, -15, .9, 3.2), wsec(14, 6.5, -17, .2, 2.7), wsec(18.5, 4, -19.5, -1.6, 2.1), wsec(22.5, 4.5, -18, -4.2, 1.2), wsec(24.8, 9.5, -6, -6.4, .3)], { closed: true });
+    const W = loft([wsec(4, 11, -15, .4, 4), wsec(9, 8.5, -15.5, .9, 3.3), wsec(14, 4.5, -17, .1, 2.7), wsec(18.5, -.5, -18.6, -1.6, 2), wsec(23, -7, -20.6, -4, 1.1), wsec(27, -17, -23.6, -6.4, .22)], { closed: true });
     B.mir = true;
     B.hull(W, { nocap: true });
     B.plate(W, [[.1, 6.6], [.08, 12.4], [1, 13.4], [1.5, 11.6], [2.6, 12], [2.8, 8.6], [2, 6.8], [1, 7.8]], { h: .6 });
-    B.plate(W, [[.04, 13], [.04, 19.4], [.8, 21], [1.7, 18.8], [2.7, 19.4], [2.9, 12.8], [2.6, 12.5], [1.6, 12.2], [1.05, 14]], { h: .72, solid: true, d: 0, b: .36, lift: (u, x) => Math.max(0, x - 17) * .1 });
-    B.plate(W, [[.03, 20], [.03, 24.6], [1.2, 24.4], [2.4, 22.6], [2.85, 20.2], [1.75, 19.6], [.85, 21.6]], { h: .4, solid: true, d: .1 });
+    B.plate(W, [[.04, 13], [.04, 19.6], [.8, 21.6], [1.7, 19.6], [2.6, 21.6], [2.92, 16.8], [2.9, 12.8], [2.6, 12.5], [1.6, 12.2], [1.05, 14]], { h: .72, solid: true, d: 0, b: .36, lift: (u, x) => Math.max(0, x - 17) * .1 });
+    B.plate(W, [[.03, 20.2], [.03, 25.4], [.7, 27.4], [1.7, 27.6], [2.92, 27.2], [2.9, 22.4], [1.75, 20.4], [.85, 22.2]], { h: .4, solid: true, d: .1 });
+    // pauldron over the wing root
+    B.plate(W, [[.55, 5.4], [.5, 9.6], [.85, 11], [1.5, 10], [2.2, 11.6], [2.75, 9], [2.6, 5.4], [1.4, 6.4]], { h: 1.35, b: .45, solid: true, d: -.7, lift: (u, x) => Math.max(0, u - 1.4) * .5 });
     B.plate(W, [[5.95, 7], [5.95, 17], [5.2, 19], [5, 13], [5.2, 8]], { h: .36, c: ARMD }); B.plate(W, [[4.8, 8], [4.9, 16], [4, 18], [3.4, 13], [3.5, 9]], { h: .36, c: ARMD });
-    B.strip(W, [[5.98, 9], [5.98, 21]], .34, .14); B.strip(W, [[.5, 22], [.4, 24]], .4, .46); B.greeble(W, 4, 5.8, 8, 18, 16, .45); B.greeble(W, 2.7, 3.4, 7, 19, 12, .45);
+    B.strip(W, [[5.98, 9], [5.98, 21]], .34, .14); B.strip(W, [[1.1, 23], [.8, 25.4]], .4, .46); B.greeble(W, 4, 5.8, 8, 18, 16, .45); B.greeble(W, 2.7, 3.4, 7, 19, 12, .45);
     /* nacelles hung under the wings, engines aft */
     const nx = 13.2, ny = -3, nac = (z, w, h, y = 0) => [[0, 1], [.72, .62], [1, 0], [.62, -.8], [0, -1], [-.62, -.8], [-1, 0], [-.72, .62]].map(p => v3(nx + p[0] * w, ny + y + p[1] * h, z));
     const Nc = loft([[12.5, .3, .3, -.4], [8, 1.7, 1.5, -.2], [0, 2.5, 2.3, 0], [-10, 2.7, 2.5, 0], [-19, 2, 1.9, .2]].map(a => ({ v: a[0], p: nac(...a) })), { closed: true });
@@ -641,28 +648,28 @@
 
     /* reactor: the chin housing with the big window, looking forward and down */
     const ch = (z, w, yt, yb) => [[-.6, yt], [-1, lerp(yt, yb, .35)], [-.72, lerp(yt, yb, .8)], [-.34, yb], [.34, yb], [.72, lerp(yt, yb, .8)], [1, lerp(yt, yb, .35)], [.6, yt]].map(p => v3(p[0] * w, p[1], z));
-    const Ch = B.chunk([ch(-16, 3, -4, -6.8), ch(-6, 5.4, -3.4, -8.8), ch(6, 5.8, -2.4, -9), ch(13, 4.4, -2.2, -7)], { c: MECH });
-    B.gem(v3(0, -4.55, 13), v3(0, -.27, 1), v3(0, 1, 0), [[-2.6, 1.9], [-1, 2.15], [1, 2.15], [2.6, 1.9], [3, .6], [1.4, -2.2], [-1.4, -2.2], [-3, .6]], .7, { dep: 1.6, spill: 3.2, halo: 6.5 });
+    const Ch = B.chunk([ch(-17, 3, -4, -7), ch(-6, 5.6, -3.4, -9.6), ch(8, 6.2, -2.4, -10.4), ch(16, 5.2, -2.6, -9.6)], { c: MECH });
+    B.gem(v3(0, -6.5, 16.2), v3(0, -.22, 1), v3(0, 1, 0), [[-2.9, 1.9], [-1, 2.3], [1, 2.3], [2.9, 1.9], [3.6, .7], [1.7, -2.5], [-1.7, -2.5], [-3.6, .7]], .75, { dep: 2.2, spill: 3, halo: 6.5 });
     B.plate(Ch, [[.05, 1.1], [1.1, .9], [1.95, 1.4], [2, 2.8], [.8, 2.86], [.1, 2.4]], { h: .5, mir: true }); B.plate(Ch, [[.2, .2], [1.9, .25], [2, .95], [.9, .72], [.1, .8]], { h: .4, c: ARM2, mir: true });
-    B.gem(v3(5.6, -4.5, 4), v3(1, -.25, .1), v3(0, 1, 0), [[-3.4, .6], [2.6, .9], [3.4, 0], [2, -.8], [-2.6, -.7]], .4, { dep: .9, halo: 2.6, mir: true });
+    B.gem(v3(6.25, -4.9, 5), v3(1, -.3, .05), v3(0, 1, 0), [[-3.4, .6], [2.6, .9], [3.4, 0], [2, -.8], [-2.6, -.7]], .4, { dep: .9, halo: 2.6, mir: true });
     // keel blade
     const Kl = sheet((z, y) => v3(0, y, z), [-24, -10, 4, 16], [-13, -9, -5], 0);
     B.plate(Kl, [[8, -7.5], [2, -10.6], [-6, -12.4], [-15, -11], [-21, -7.6], [-14, -5.4], [2, -5.4]], { both: true, h: .5, b: .9, mir: false, c: ARM2 });
 
     /* dorsal superstructure: a neck and stacked, swept decks (deliberately lopsided) */
     const nk = (y, w, z0, z1) => [[-.5, z1], [.5, z1], [1, lerp(z1, z0, .3)], [1, lerp(z1, z0, .75)], [.5, z0], [-.5, z0], [-1, lerp(z1, z0, .75)], [-1, lerp(z1, z0, .3)]].map(p => v3(p[0] * w, y, p[1]));
-    const Nk = B.chunk([nk(4, 3.6, -19, 2), nk(7.2, 2.7, -17, -1), nk(9.6, 2.2, -16, -3), nk(11.4, 3, -17, -2)], { c: MECH });
+    const Nk = B.chunk([nk(4, 4, -20, 3), nk(6.4, 3.1, -18, -.5), nk(8, 2.6, -17, -2), nk(9.4, 3.4, -18, -1)], { c: MECH });
     B.plate(Nk, [[1.2, .1], [3.8, .1], [3.6, 1.3], [2.4, 1.6], [1.4, 1.2]], { h: .35, mir: true }); B.plate(Nk, [[1.4, 1.8], [3.6, 2], [3.4, 2.9], [1.6, 2.9]], { h: .3, c: ARM2, mir: true });
-    B.gem(v3(0, 7.9, -1.75), v3(0, .25, 1), v3(0, 1, 0), [[-1.1, 1], [1.1, 1], [1.4, .1], [.8, -1], [-.8, -1], [-1.4, .1]], .3, { dep: .8, halo: 2.4 });
-    const D = sheet((x, z) => v3(x, 11.6 - Math.abs(x) * .11 - Math.max(0, -z - 10) * .02, z), [-18, -9, -3, 3, 9, 18], [-26, -16, -9, -2, 8], -1);
-    B.plate(D, [[0, 6], [2.4, 2.4], [6, 1], [17.4, -9.6], [9.6, -9.4], [7.4, -13], [9.2, -19], [4.6, -16.4], [2.6, -21], [0, -18.4], [-2.6, -21], [-4.6, -16.4], [-8, -20.4], [-7.4, -13], [-9.6, -9.4], [-17.4, -9.6], [-6, 1], [-2.4, 2.4]], { solid: true, h: .55, d: .5, b: .5, under: ARMD });
+    B.gem(v3(0, 6.9, -.6), v3(0, .45, 1), v3(0, 1, 0), [[-1.2, .8], [1.2, .8], [1.6, .1], [.9, -.8], [-.9, -.8], [-1.6, .1]], .3, { dep: .8, halo: 2.4 });
+    const D = sheet((x, z) => v3(x, 9.4 - Math.abs(x) * .11 - Math.max(0, -z - 10) * .02, z), [-18, -9, -3, 3, 9, 18], [-26, -16, -9, -2, 8], -1);
+    B.plate(D, [[0, 6], [2.4, 2.4], [6, 1], [17.4, -9.6], [9.6, -9.4], [7.4, -13], [9.2, -19], [4.6, -16.4], [2.6, -21], [0, -18.4], [-2.6, -21], [-4.6, -16.4], [-8, -20.4], [-7.4, -13], [-9.6, -9.4], [-17.4, -9.6], [-6, 1], [-2.4, 2.4]], { solid: true, h: .75, d: .12, b: 1, under: ARMD });
     B.plate(D, [[0, 3.6], [1.8, .6], [4.6, -2], [9.6, -6.4], [4.4, -7.4], [3.4, -13.4], [0, -11.6], [-3.4, -13.4], [-4.4, -7.4], [-9.6, -6.4], [-4.6, -2], [-1.8, .6]], { h: 1.15, d: -.3, b: .4 });
     B.strip(D, [[2.6, -14.4], [2, -18]], .5, .62); B.strip(D, [[-2.6, -14.4], [-2, -18]], .5, .62);
     B.greeble(D, -3, 3, -11, -4, 8, .5);
     // upper deck, shifted to port
-    const nk2 = (y, w) => nk(y, w, -15, -5).map(p => p.setX(p.x + 2.2)); B.chunk([nk2(12, 1.7), nk2(14.2, 1.3)], { c: MECH });
-    const D2 = sheet((x, z) => v3(x + 2.2, 14.3 - Math.abs(x) * .06, z), [-12, -4, 0, 4, 12], [-22, -14, -8, 2], -1);
-    B.plate(D2, [[0, .8], [2.8, -2.6], [11.4, -11], [5, -10.6], [6.6, -17.6], [2, -14], [0, -19.4], [-1.8, -14], [-4.4, -15.6], [-3.6, -10], [-7.4, -9.4], [-2.8, -2.6]], { solid: true, h: .5, d: .35, b: .45, under: ARMD });
+    const nk2 = (y, w) => nk(y, w, -15, -5).map(p => p.setX(p.x + 2.2)); B.chunk([nk2(9.6, 1.9), nk2(11.6, 1.5)], { c: MECH });
+    const D2 = sheet((x, z) => v3(x + 2.2, 11.8 - Math.abs(x) * .06, z), [-12, -4, 0, 4, 12], [-22, -14, -8, 2], -1);
+    B.plate(D2, [[0, .8], [2.8, -2.6], [11.4, -11], [5, -10.6], [6.6, -17.6], [2, -14], [0, -19.4], [-1.8, -14], [-4.4, -15.6], [-3.6, -10], [-7.4, -9.4], [-2.8, -2.6]], { solid: true, h: .65, d: .1, b: .85, under: ARMD });
     B.plate(D2, [[0, -2], [1.5, -5], [1.1, -11], [0, -12], [-1.1, -11], [-1.5, -5]], { h: .95, d: -.3, b: .3, c: ARM2 });
     B.strip(D2, [[2.4, -9], [2.2, -12.6]], .4, .58);
     // fins: tall raked blades, one more on starboard than on port
@@ -670,14 +677,14 @@
     fin(4.6, 4.2, -18, 7.4, .5, 1); fin(-4.6, 4.2, -18, 7.4, -.5, 1); fin(-6.2, 2.6, -13, 5.2, -.95, .9);
     // starboard sensor boom, port stabiliser (the uneven silhouette of the sheet)
     const Sb = sheet((x, z) => v3(x, -6 - Math.abs(x) * .12, z), [-16, -8, 0, 8, 16], [-24, -12, 0, 14], -1);
-    B.plate(Sb, [[-3, 4], [-7, 7.4], [-15.4, -4], [-9.6, -5], [-11, -13], [-6, -9.6], [-3, -11]], { solid: true, h: .4, d: .3, under: ARMD, c: ARM2, mir: false });
-    B.plate(Sb, [[3, 1], [6, 2.4], [10.4, -7], [6, -9.6], [3, -9]], { solid: true, h: .35, d: .3, under: ARMD, c: ARM2, mir: false });
-    B.tube(v3(-3.4, 14, -11), v3(-3.6, 20, -14), .22, .06, 5, { c: ARMD }); B.tube(v3(4.4, 15, -13), v3(4.8, 22.4, -17), .2, .05, 5, { c: ARMD });
+    B.plate(Sb, [[-3, 4], [-7, 7.4], [-15.4, -4], [-9.6, -5], [-11, -13], [-6, -9.6], [-3, -11]], { solid: true, h: .5, d: .1, b: .65, under: ARMD, c: ARM2, mir: false });
+    B.plate(Sb, [[3, 1], [6, 2.4], [10.4, -7], [6, -9.6], [3, -9]], { solid: true, h: .5, d: .1, b: .65, under: ARMD, c: ARM2, mir: false });
+    B.tube(v3(-3.4, 9.6, -13), v3(-3.6, 13.4, -17), .2, .06, 5, { c: ARMD }); B.tube(v3(4.4, 12, -14), v3(4.8, 16, -19), .2, .05, 5, { c: ARMD });
 
-    const parts = [], T = [[0, L.S(0, 19).y + .7, 19, 1.35, 0], [11.4, 2.35, 1, 1.5, 0], [-11.4, 2.35, 1, 1.5, 0], [0, 5.9, -24, 1.4, PI], [0, -9.4, 1, 1.3, 0, PI]];
+    const parts = [], T = [[0, L.S(0, 19).y + .7, 19, 1.35, 0], [11.4, 2.35, 1, 1.5, 0], [-11.4, 2.35, 1, 1.5, 0], [0, 5.9, -24, 1.4, PI], [0, -10, 0, 1.3, 0, PI]];
     T.forEach((t, i) => { turret(B, t[3], 1 + i); parts[1 + i] = { p: v3(t[0], t[1], t[2]), ry: t[4], rz: t[5] || 0, s: t[3], turret: true }; });
     return { B, foot: 13, ink: .45, noise: .14, parts, muzParts: [1, 2, 3, 4, 5],
-      hit: [[0, -.8, 32, 1.9], [0, -.5, 27, 2.8], [0, -.4, 21, 4], [0, -.4, 14, 5.2], [0, -1, 6, 6.6], [0, -.8, -3, 7], [0, -.4, -12, 6.6], [0, .4, -21, 5.2], [0, .5, -29, 3.4], [0, 11.6, -7, 4.8], [2, 13.4, -12, 4.4], [9, 11, -8, 3.4], [-8, 11, -8, 3.4], [12.6, -1.6, 6, 4.4], [-12.6, -1.6, 6, 4.4], [13.2, -1.6, -3, 4.8], [-13.2, -1.6, -3, 4.8], [13.4, -1.8, -13, 4.6], [-13.4, -1.8, -13, 4.6], [20.6, -2.8, -4, 4.4], [-20.6, -2.8, -4, 4.4], [20.4, -2.8, -12, 3.6], [-20.4, -2.8, -12, 3.6]] };
+      hit: [[0,1.6,-5.9,12.2],[0,-2.4,9.3,8.9],[10.3,0,-5.1,7.6],[-10.3,0,-5.1,7.6],[0,2.4,-16.3,9.3],[14.3,-1.6,-13.9,4.8],[-14.3,-1.6,-13.9,4.8],[0,0,20.5,6],[11.1,-1.6,1.3,6],[-11.1,-1.6,1.3,6],[0,0.8,-27.5,5.2],[20.7,-2.4,-7.5,3.6],[-20.7,-2.4,-7.5,3.6],[0,0,28.5,4.3],[22.3,-3.2,-13.9,3],[-22.3,-3.2,-13.9,3],[25.5,-4.8,-17.9,2.6],[-25.5,-4.8,-17.9,2.6],[0,-0.8,2.1,11],[1.5,3.2,-9.1,11.6],[-1.5,3.2,-9.1,11.6],[13.5,-4,9.3,2.6],[-13.5,-4,9.3,2.6],[14.3,-2.4,-17.9,3.6],[-14.3,-2.4,-17.9,3.6]] };
   };
 
   /* ---- mothership ---- */
@@ -687,7 +694,7 @@
     // plan: a rounded lozenge, wider than long, with drooping points at the sides. u = 0 faces the nose (+Z)
     const rim = (j, r, y) => { const a = j / NS * TAU, s = Math.sin(a), c = Math.cos(a), k = Math.abs(s); return v3(A * pw(s, 1.22) * r, y - 5 * k * k * k * r * r, Bz * pw(c, 1.14) * r + (c > 0 ? 4 * c * c * r : 0)); };
     const ring = (r, y) => ({ v: r, p: Array.from({ length: NS }, (_, j) => rim(j, r, y)) });
-    const Top = loft([ring(.12, 30.5), ring(.24, 28), ring(.42, 22.8), ring(.6, 16.6), ring(.78, 9.6), ring(.92, 3.4), ring(1, 0)], { closed: true, centre: v3(0, -40, 0) });
+    const Top = loft([ring(.12, 25.5), ring(.24, 24.2), ring(.42, 20.6), ring(.6, 15.2), ring(.78, 8.6), ring(.92, 3), ring(1, 0)], { closed: true, centre: v3(0, -40, 0) });
     B.hull(Top, { nocap: true, c: (i, j) => i < 5 ? MECH : MECHD });
     const Bot = loft([ring(.1, -15.5), ring(.3, -15), ring(.46, -12.5), ring(.58, -8), ring(.76, -5.6), ring(.92, -2.6), ring(1, -1)], { closed: true, centre: v3(0, 60, 0), });
     B.hull(Bot, { nocap: true, c: (i, j) => i > 3 ? (j % 2 ? '#37324c' : '#423c58') : MECHD });
@@ -695,7 +702,7 @@
       const F = []; for (let j = 0; j < NS; j++) { const a = rim(j, 1, 0), b = rim(j + 1, 1, 0), c = rim(j + 1, 1, -1), d = rim(j, 1, -1); F.push({ p: [d, c, b, a], c: ARMD, k: K_ARM }); } B.add(F);
     }
     /* roof: three tiers of overlapping plates, wide wedges with broken joints; trenches show the works */
-    const wedge = (u0, u1, r0, r1, t) => { const w = u1 - u0, g = .05, n = [];
+    const wedge = (u0, u1, r0, r1, t) => { const w = u1 - u0, g = .025, n = [];
       n.push([u0 + g, r1 - (t & 1 ? .02 : 0)], [u0 + w * .5, r1 + .012], [u1 - g, r1 - (t & 2 ? .025 : 0)]);
       if (t & 4) n.push([u1 - g, lerp(r0, r1, .6)], [u1 - g - w * .14, lerp(r0, r1, .5)]);
       n.push([u1 - g - w * .04, r0 + (t & 2 ? .03 : 0)], [u0 + w * .55, r0 - (t & 1 ? .02 : .0)], [u0 + g + w * .05, r0 + (t & 1 ? .02 : .0)]);
@@ -706,27 +713,31 @@
     const cutsOf = (a, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a[0], a[1], clamp(i / n + (i && i < n ? rr(-.05, .05) : 0), 0, 1)));
     arc.forEach((a, i) => {
       const w = i & 1;
-      row(cutsOf(a, w ? 5 : 4), .8, .985, { h: 1.1, solid: true, d: .2, under: ARMD });
-      row(cutsOf(a, w ? 4 : 5), .585, .815, { h: 1.6, d: .3 });
-      row(cutsOf(a, w ? 4 : 3), .385, .6, { h: 2.1, d: .3 });
-      row(cutsOf(a, 2), .215, .4, { h: 2.6, d: .3 });
+      row(cutsOf(a, w ? 3 : 4), .77, .985, { h: 1.2, solid: true, d: .2, under: ARMD });
+      row(cutsOf(a, w ? 4 : 3), .5, .79, { h: 1.8, d: .3 });
+      row(cutsOf(a, 2), .215, .52, { h: 2.4, d: .3 });
     });
     // trenches: ribs, pipes, a glow line
     for (const u of [3.5, 24.5, 10.5, 17.5]) { B.strip(Top, [[u, .3], [u, .86]], .9, .5); B.greeble(Top, u - .2, u + .2, .3, .9, 16, 1.1, { mir: false }); }
     // long glow slots and vents between the plates
-    for (const u of [6.4, 21.6, 7.8, 20.2]) B.plate(Top, [[u - .1, .5], [u + .28, .52], [u + .22, .67], [u - .16, .65]], { h: 1.95, d: -1, b: .2, c: '#8a2cf2', k: K_GLOW, ink: 0, mir: false });
+    for (const u of [1.5, 26.5, 6, 22, 8, 20]) { B.plate(Top, [[u - .2, .6], [u + .2, .6], [u + .16, .74], [u, .77], [u - .16, .74]], { h: 2.1, d: 1, c: MECHD, k: K_MECH, mir: false }); B.plate(Top, [[u - .1, .625], [u + .1, .625], [u + .08, .72], [u - .08, .72]], { h: 2.3, d: -1.6, b: .2, c: '#8a2cf2', k: K_GLOW, ink: 0, mir: false }); }
     for (let i = 0; i < 26; i++) B.greeble(Top, i * 1.08, i * 1.08 + .3, .45, .56, 1, 1.2, { mir: false });
 
+    // raised scoops on the flanks, open towards the crown
+    for (const u of [7, 21]) {
+      B.plate(Top, [[u - .75, .32], [u - .3, .36], [u + .3, .36], [u + .75, .32], [u + 1.05, .5], [u + .6, .66], [u, .7], [u - .6, .66], [u - 1.05, .5]], { h: 2.9, solid: true, d: -1.7, b: .7, lift: (q, r) => Math.max(0, .58 - r) * 17, under: MECHD, mir: false });
+      B.strip(Top, [[u - .5, .42], [u + .5, .42]], 1, 2.55, { mir: false }); B.greeble(Top, u - .6, u + .6, .36, .5, 8, 1.3, { mir: false });
+    }
     /* crown */
     const cr = (y, w, d, z = 0) => Array.from({ length: 12 }, (_, i) => { const a = (i + .5) / 12 * TAU; return v3(Math.sin(a) * w, y, Math.cos(a) * d + z); });
-    const Cr = B.chunk([cr(28, 19, 14), cr(33, 17, 12), cr(35.4, 13, 9.4), cr(37.6, 11.6, 8.4)], { c: MECH });
+    const Cr = B.chunk([cr(22, 22, 16), cr(27.6, 19, 13.4), cr(29.6, 14, 10), cr(31.4, 12.6, 9)], { c: MECH });
     for (let i = 0; i < 6; i++) B.plate(Cr, [[i * 2 - .42, .15], [i * 2 + 1.42, .15], [i * 2 + 1.3, .95], [i * 2 + .5, 1.12], [i * 2 - .3, .95]], { h: .8, c: i & 1 ? ARM2 : ARM });
-    const Cp = sheet((x, z) => v3(x, 38.6 - Math.abs(x) * .16 - Math.abs(z) * .12, z), [-22, -8, 0, 8, 22], [-18, -7, 0, 7, 18], -1);
+    const Cp = sheet((x, z) => v3(x, 32.4 - Math.abs(x) * .14 - Math.abs(z) * .12, z), [-22, -8, 0, 8, 22], [-18, -7, 0, 7, 18], -1);
     B.plate(Cp, [[0, 13.4], [5, 11], [10, 10.6], [14.6, 5], [21.5, 1], [15, -1.4], [18.6, -8.6], [9.4, -7.6], [6, -14.6], [0, -11.4], [-6, -14.6], [-9.4, -7.6], [-15.6, -7.6], [-14, 3], [-10, 10.6], [-5, 11]], { solid: true, h: 1.1, d: .9, b: 1, under: ARMD });
     B.plate(Cp, [[0, 9.4], [6, 6.8], [9.4, 1], [6.4, -6], [0, -8.4], [-6.4, -6], [-9.4, 1], [-6, 6.8]], { h: 2.2, d: -.4, b: .8 });
     B.plate(Cp, [[0, 6], [2.4, 3], [2.2, -3], [0, -5.4], [-2.2, -3], [-2.4, 3]], { h: 2.7, d: -1.6, b: .4, c: '#8a2cf2', k: K_GLOW, ink: 0, grad: { c: '#e6b8ff', a: -5, b: 6 } });
-    B.gem(v3(0, 33.4, 12.6), v3(0, .45, 1), v3(0, 1, 0), [[-4, 1.1], [4, 1.1], [5, 0], [3, -1.4], [-3, -1.4], [-5, 0]], .6, { dep: 1.4, halo: 5 });
-    B.tube(v3(6, 40, -5), v3(8, 52, -9), .5, .1, 5, { c: ARMD }); B.tube(v3(-5, 40, -4), v3(-6, 48, -6), .4, .1, 5, { c: ARMD });
+    B.gem(v3(0, 28.3, 13.8), v3(0, .45, 1), v3(0, 1, 0), [[-4, 1.1], [4, 1.1], [5, 0], [3, -1.4], [-3, -1.4], [-5, 0]], .6, { dep: 1.4, halo: 5 });
+    
 
     /* underside: rib plates near the rim, then the ring of window housings */
     for (let j = 0; j < NS; j++) if (!trench(j + .5)) B.plate(Bot, [[j + .08, .985], [j + .92, .985], [j + .86, .86], [j + .5, .8], [j + .14, .86]], { h: .55, c: j % 3 ? ARMD : ARM2, mir: false });
@@ -759,27 +770,27 @@
     const prong = (a, r, len, w) => {
       const old = B.m; B.m = new M4().makeRotationY(a).multiply(M(0, -17, r));
       const rg = (y, z, k, d) => [[-.5, .5], [.5, .5], [1, 0], [.45, -.6], [-.45, -.6], [-1, 0]].map(p => v3(p[0] * w * k, y, z + p[1] * w * d));
-      const P = B.chunk([rg(3, -1, 1.1, 1.8), rg(-len * .3, 2.4, 1.15, 1.7), rg(-len * .62, 1.6, .85, 1.2), rg(-len, -4.2, .12, .16)], { c: MECHD });
-      B.plate(P, [[-1, .5], [2, .5], [1.9, 1.5], [1.2, 2.2], [.5, 2.85], [-.2, 2.2], [-.9, 1.5]].map(p => [p[0] + 6, p[1]]), { h: .5 });
+      const P = B.chunk([rg(3, -1, 1.5, 2.4), rg(-len * .28, 2.6, 1.5, 2.1), rg(-len * .62, 1.8, 1.05, 1.4), rg(-len, -2.6, .35, .4)], { c: MECHD });
+      B.plate(P, [[-1, .5], [2, .5], [1.9, 1.2], [1.2, 1.7], [.5, 2.3], [-.2, 1.7], [-.9, 1.2]].map(p => [p[0] + 6, p[1]]), { h: .5, c: ARMD });
       B.strip(P, [[3.5, 1.1], [3.5, 2.5]], .9, .2);
       B.m = old;
     };
-    [.42, -.42, 1.57, -1.57, PI - .5, PI + .5].forEach((a, i) => prong(a, i > 1 && i < 4 ? 26 : 23, i > 1 && i < 4 ? 17 : 21, 3.2));
+    [.42, -.42, 1.57, -1.57, PI - .5, PI + .5].forEach((a, i) => prong(a, i > 1 && i < 4 ? 26 : 23, i > 1 && i < 4 ? 14 : 17, 3.2));
     // drive ports along the back edge
     for (const s of [-1, 1]) for (const [x, z] of [[24, -57], [42, -46]]) thruster(B, v3(s * x, -2.6, z), 3.1, 14, 12, { w: 1.7, mir: false });
 
     return { B, foot: 24, ink: 1.05, noise: .05, core: [0, -21.4, 0, PI], muz: [[0, -20, 49], [0, -18, -45], [33, -19, 38], [-33, -19, 38], [58, -14, 21], [-58, -14, 21]],
-      hit: 'auto' };
+      hit: [[0,5,-1,33.7],[0,-1,25,30.8],[18,1,-29,24.6],[-18,1,-29,24.6],[36,1,11,24.5],[-36,1,11,24.5],[48,1,-21,19],[-48,1,-21,19],[64,1,1,16.2],[-64,1,1,16.2],[32,1,41,16.2],[-32,1,41,16.2],[60,-1,27,13.7],[-60,-1,27,13.7],[10,1,57,12.8],[-10,1,57,12.8],[10,1,-59,10.4],[-10,1,-59,10.4],[76,-3,-17,10.4],[-76,-3,-17,10.4],[40,1,-49,9.8],[-40,1,-49,9.8],[80,-3,15,9.8],[-80,-3,15,9.8],[84,-3,-1,9.8],[-84,-3,-1,9.8],[20,3,1,30.4],[-20,3,1,30.4],[24,-1,-57,9.2],[-24,-1,-57,9.2],[30,-1,55,9.6],[-30,-1,55,9.6],[72,-3,-31,8.5],[-72,-3,-31,8.5],[46,-1,51,9.5],[-46,-1,51,9.5],[0,-1,-21,30.3],[30,-1,27,22.2],[-30,-1,27,22.2]] };
   };
 
   /* ---- rocket core ---- */
   DEF.core = () => {
     seed = 51; const B = Builder({ tex: 7, ph: .2, lw: .05 });
-    const oct = (y, r, k = 1) => ({ v: y, p: Array.from({ length: 8 }, (_, j) => { const a = (j - .5) / 8 * TAU, q = j % 2 ? r : r; return v3(Math.sin(a) * q, y, Math.cos(a) * q); }) });
+    const oct = (y, r, k = 1) => ({ v: y, p: Array.from({ length: 8 }, (_, j) => { const a = (Math.floor(j / 2) * .25 + (j % 2 ? .078 : -.078)) * TAU; return v3(Math.sin(a) * r, y, Math.cos(a) * r); }) });
     // faces 0, 2, 4, 6 look along the axes (energy slots); 1, 3, 5, 7 are the corners that carry the petals
     const L = loft([oct(.2, 2.6), oct(1.6, 2.5), oct(3, 2), oct(8, 1.9), oct(11.4, 1.95), oct(13.6, 1.5), oct(14.8, .95)], { closed: true });
     B.hull(L, { c: (i, j) => j % 2 ? MECH : MECHD, nocap: false });
-    const cap = B.chunk([oct(14.7, 1.05).p, oct(15.4, 1.0).p, oct(16, .62).p], { c: '#6a23c4', k: K_GLOW, ink: 1 });
+    B.chunk([oct(14.7, 1.05).p, oct(15.4, 1.0).p, oct(16, .62).p], { c: (i, j) => i ? '#8a3be0' : j % 2 ? '#4a1796' : '#6a23c4', cap: '#c58aff', k: K_GLOW, ink: 1 });
     for (let j = 0; j < 8; j += 2) {
       // slot: a bright column in a violet well
       B.plate(L, [[j + .12, 2.9], [j + .88, 2.9], [j + .88, 10.2], [j + .74, 10.7], [j + .26, 10.7], [j + .12, 10.2]], { h: .06, b: .02, c: '#6a1fd6', k: K_GLOW, ink: 0 });
@@ -797,7 +808,7 @@
     }
     for (let j = 1; j < 8; j += 2) {
       // upper petal, wrapping the corner and swelling towards its lower lip
-      B.plate(L, [[j - .34, 13.9], [j + 1.34, 13.9], [j + 1.44, 12], [j + 1.42, 8.2], [j + 1.05, 7.3], [j + .5, 8], [j - .05, 7.3], [j - .42, 8.2], [j - .44, 12]], { solid: true, h: .42, d: 0, b: .22, lift: (u, y) => .15 + Math.max(0, 11 - y) * .06, under: MECHD });
+      B.plate(L, [[j - .2, 13.9], [j + 1.2, 13.9], [j + 1.28, 12], [j + 1.28, 8.2], [j + 1.05, 7.2], [j + .5, 8.1], [j - .05, 7.2], [j - .28, 8.2], [j - .28, 12]], { solid: true, h: .42, d: 0, b: .22, lift: (u, y) => .15 + Math.max(0, 11 - y) * .06, under: MECHD });
       B.strip(L, [[j + .5, 13.2], [j + .5, 9.4]], .07, .74, { k: K_INK });
       B.plate(L, [[j + .1, 2.6], [j + .9, 2.6], [j + .9, 7.4], [j + .1, 7.4]], { h: .28, c: MECH, k: K_MECH });
       B.strip(L, [[j + .22, 3.2], [j + .22, 7]], .12, .3); B.strip(L, [[j + .78, 3.2], [j + .78, 7]], .12, .3);
@@ -822,16 +833,10 @@
     if (cache[kind]) return cache[kind];
     textures();
     const d = DEF[kind](), g = d.B.done(), bb = g.geo.boundingBox, size = bb.getSize(v3());
-    if (d.hit === 'auto') d.hit = saucerHits();
     // places that smoke and spark when the hull is damaged
     const P = g.geo.attributes.position.array, K = g.geo.attributes.aK.array, sm = []; seed = 5;
     for (let n = 0; sm.length < 18 * 3 && n < 4000; n++) { const i = Math.floor(rand() * P.length / 3); if (K[i * 4] === 0 && K[i * 4 + 3] === 0 && K[i * 4 + 2] > .9) sm.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); }
     return cache[kind] = Object.assign(d, { geo: g.geo, fx: g.fx, size, smoke: sm, B: null, tris: P.length / 9 });
-  }
-  function saucerHits() {
-    const h = [[0, 27, 0, 14], [0, 6, 0, 19], [0, -8, 26, 18], [0, -8, -24, 17], [0, 4, 45, 12], [0, 4, -40, 13], [0, -3, 60, 6.5], [0, -3, -56, 7]];
-    for (const s of [-1, 1]) h.push([s * 22, 9, 8, 17], [s * 22, -8, 22, 15], [s * 24, -8, -20, 15], [s * 40, 4, 0, 16], [s * 38, -4, 26, 11.5], [s * 38, -3, -26, 12], [s * 57, 0, 2, 12.5], [s * 54, -5, 17, 9], [s * 54, -4, -16, 9.5], [s * 72, -3, 0, 8.5], [s * 84, -4.4, 0, 5], [s * 22, 0, 48, 8.5], [s * 22, 0, -44, 9]);
-    return h;
   }
   const U = SB.U, _p = new V3(), _q = new V3();
   function instance(kind) {
@@ -856,11 +861,11 @@
         // a hurt ship's lights stutter
         const fl = dam > .25 ? (Math.sin(t * 31) * Math.sin(t * 13.7) > 1 - dam * .75 ? .35 : 1) : 1; u.uGlow.value = fl * (1 - dam * .22) + flash * .5;
         if (dam > .12 && SB.FX) {
-          spark += dt * (dam * (kind === 'fighter' ? 9 : 16));
+          spark += dt * (dam * (kind === 'fighter' ? 6 : 8));
           while (spark > 1) {
             spark -= 1; const n = D.smoke.length / 3, i = Math.floor(U.rnd() * Math.max(1, Math.ceil(n * dam))) * 3; _p.set(D.smoke[i], D.smoke[i + 1], D.smoke[i + 2]); root.localToWorld(_p);
             const s = kind === 'mothership' ? 3 : kind === 'fighter' ? .6 : kind === 'core' ? .8 : 1.4, c = .16 + U.rnd() * .12;
-            SB.FX.smoke.emit(_p.x, _p.y, _p.z, (U.rnd() - .5) * 3, 3 + U.rnd() * 4, (U.rnd() - .5) * 3, c, c * .92, c * 1.15, 3.4 * s, 1.6 + U.rnd() * 1.6, 3 * s, .6, 1.6, .6);
+            SB.FX.smoke.emit(_p.x, _p.y, _p.z, (U.rnd() - .5) * 3, 3 + U.rnd() * 4, (U.rnd() - .5) * 3, c, c * .92, c * 1.15, 2.4 * s, 1.4 + U.rnd() * 1.4, 2.4 * s, .6, 1.6, .34);
             if (U.rnd() < .5) for (let k = 0; k < 3; k++) SB.FX.fire.emit(_p.x, _p.y, _p.z, (U.rnd() - .5) * 22, U.rnd() * 14, (U.rnd() - .5) * 22, .85, .5, 1, .5 * Math.sqrt(s), .4 + U.rnd() * .5, 0, .6, -16);
           }
         }
@@ -920,7 +925,7 @@
   }
   const shieldMat = () => new THREE.ShaderMaterial({
     uniforms: Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), { uTime: { value: 0 }, uK: { value: 1 }, uOut: { value: 0 }, uOn: { value: 0 }, uR: { value: 1 }, uRip: { value: Array.from({ length: RIP }, () => new THREE.Vector4(0, 1, 0, 99)) } }),
-    fog: true, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    fog: true, extensions: { derivatives: true }, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
     vertexShader: `attribute vec3 aB, aM, aR; uniform float uOut, uTime, uR; varying vec3 vB, vR, vO, vV, vN; varying float vD, vS;
       void main() {
         vec3 p = position; vB = aB; vR = aR; vO = normalize(position); vS = 0.;
@@ -937,24 +942,23 @@
         float hi = max(vB.x, max(vB.y, vB.z)), lo = min(vB.x, min(vB.y, vB.z)), md = 1. - hi - lo, gap = hi - md, fw = fwidth(gap) + 1e-4;
         float id = vB.x >= hi ? vR.x : vB.y >= hi ? vR.y : vR.z;
         float line = 1. - smoothstep(.035, .035 + fw * 1.5, gap); line *= clamp(.22 / fw, 0., 1.);
-        float facing = abs(dot(normalize(vN), normalize(vV))), f = pow(1. - facing, 2.6);
+        float facing = abs(dot(normalize(vN), normalize(vV))), f = pow(1. - facing, 3.6);
         float weak = 1. - uK, wave = .5 + .5 * sin(vO.y * 16. - uTime * 1.3 + sin(vO.x * 7. + uTime * .5) * 1.5);
         float cell = .5 + .5 * sin(uTime * (.8 + id * 2.) + id * 40.);
         // weak shields stutter cell by cell and lose cells altogether
         float drop = step(uK * 1.25 + .02, fract(id * 7.31 + floor(uTime * (4. + weak * 8.) + id * 5.) * .371)) * step(.02, weak);
-        float body = .07 + .06 * cell * cell + .05 * wave, a = body + f * .62 + line * (.12 + .22 * f + .1 * wave);
-        vec3 c = mix(vec3(.36, .12, .95), vec3(.80, .52, 1.), clamp(f * 1.1 + line * .5, 0., 1.));
+        float body = .055 + .05 * cell * cell + .04 * wave, a = body + f * .6 + line * (.07 + .2 * f + .1 * wave * wave);
+        vec3 c = mix(vec3(.60, .28, 1.), vec3(.92, .66, 1.), clamp(f * 1.1 + line * .35, 0., 1.));
         float hot = 0.;
         for (int i = 0; i < ${RIP}; i++) {
           float t = uRip[i].w; if (t > 1.6) continue; float d = acos(clamp(dot(vO, uRip[i].xyz), -1., 1.)) * uR, k = 1. - t / 1.6;
           float r = t * 62. * (1. - t * .22), w = 2.2 + t * 5.; hot += (exp(-pow((d - r) / w, 2.)) + .5 * exp(-pow((d - r * .62) / w, 2.)) + exp(-d * d / 60.) * smoothstep(1., .4, t) * 1.4) * k * k * (.45 + .9 * line + .4 * id);
         }
-        a = a * (1. - drop * .8) * (1. - weak * .25 * step(.6, fract(sin(floor(uTime * 11.)) * 91.7))) + hot * .8; c = mix(c, vec3(1., .9, 1.), clamp(hot * .8, 0., 1.)); c = mix(c, vec3(1., .3, .75), weak * .45 * (1. - clamp(hot, 0., 1.)));
+        a = a * (1. - drop * .6) * (1. - weak * .25 * step(.6, fract(sin(floor(uTime * 11.)) * 91.7))) + hot * .8; c = mix(c, vec3(1., .9, 1.), clamp(hot * .8, 0., 1.)); c = mix(c, vec3(1., .3, .75), weak * .45 * (1. - clamp(hot, 0., 1.)));
         a *= smoothstep(0., .35, uOn - (vO.y * .5 + .5) * .65);
         if (uOut > 0.) { a = (a + .45 * (1. - smoothstep(0., .35, vS)) + line * .3) * (1. - smoothstep(.55, 1.05, uOut)); c = mix(c, vec3(1., .85, 1.), .5 * (1. - vS)); }
         a = clamp(a, 0., .92) * (1. - .55 * smoothstep(fogNear, fogFar * 1.2, vD));
-        gl_FragColor = vec4(c * a * 1.12, a * .78);
-        #include <encodings_fragment>
+        gl_FragColor = vec4(c * a * 1.1, a * .82);   // colours are display values: no encoding step on blended light
       }`
   });
   ARMY.buildShield = radius => {
