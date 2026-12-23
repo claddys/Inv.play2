@@ -126,40 +126,68 @@
     return mergeK(P);
   }
 
-  const PPL_VS_HEAD = `attribute vec2 ka;attribute vec3 aSkin,aTop,aBot,aHair;attribute vec4 aAnim;attribute vec2 aLook;
+  const PPL_VS_HEAD = `attribute vec2 ka;attribute vec3 aSkin,aTop,aBot,aHair;attribute vec4 aAnim;attribute vec3 aLook;
 mat3 rX(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);}
 mat3 rZ(float a){float c=cos(a),s=sin(a);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
 mat3 rY(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}
+// poses: 0 walk/run, 1 point, 2 cover the head, 3 phone, 4 flail in the air, 5 wave, 6 arms folded, 7 panic run with the arms up,
+// 8 struggling in a grip, 9 lying hurt, 10 hands up, 11 falling over, 12 pushing up from the ground
+// L = hip pitch, hip spread, knee; R = shoulder pitch, spread, elbow; B = lean, twist, head pitch
+void npcPose(float pose,float side,float ph,float sw,float cr,out vec3 L,out vec3 R,out vec3 B){
+  bool right=side<0.;
+  float lp=ph+(right?3.14159:0.),ap=ph+(right?0.:3.14159),run=max(0.,sw-.65)*2.8;
+  L=vec3(-sin(lp)*(.5+run*.22)*sw-cr*1.35,0.,max(0.,sin(lp-1.3))*(1.05+run*.4)*sw+.08*sw+cr*2.15);
+  R=vec3(-sin(ap)*(.42+run*.3)*sw,.05+run*.08,-(.18+.4*sw*max(0.,-sin(ap)))-sw*.25-run*.75);
+  B=vec3(run*.13+cr*.55,sin(ph)*.12*sw,0.);
+  if(pose<.5){B.y+=sin(ph*.31)*.05*(1.-sw);R.y+=sin(ph*.5)*.02;}
+  else if(pose<1.5){if(right)R=vec3(-2.45+sin(ph*1.1)*.08,.08,-.1);else R=vec3(-.25,.1,-.6);B.y+=.18;}
+  else if(pose<2.5){R=vec3(-2.6+sin(ph*9.)*.03,.35,-1.95);B.x+=.12;B.z=-.35;}
+  else if(pose<3.5){if(right)R=vec3(-.4,.38,-2.35);B.z=-.08;}
+  else if(pose<4.5){
+    L=vec3(-.6+sin(ph*1.1+side)*.75,.12+sin(ph*.7+side)*.12,.75+cos(ph*1.1+side)*.55);
+    R=vec3(-1.4+sin(ph*1.3+side*2.)*1.1,1.2+sin(ph*.9+side)*.4,-.6+sin(ph*1.6+side)*.35);
+    B=vec3(sin(ph*.8)*.3,sin(ph*.55)*.35,sin(ph*.9)*.25);
+  }
+  else if(pose<5.5){if(right)R=vec3(-.2,2.5+sin(ph*2.6)*.35,-.5);}
+  else if(pose<6.5){R=vec3(-.55,.25,-1.35);}
+  else if(pose<7.5){R=vec3(-2.75+sin(ph*1.+side*1.6)*.35,.32+sin(ph*.8+side)*.2,-.45-sin(ph*1.+side)*.35);B.z=.1;}
+  else if(pose<8.5){
+    L=vec3(-.55+sin(ph*.95+(right?3.14:0.))*.7,.08,.75+cos(ph*.95+(right?3.14:0.))*.6);
+    if(right)R=vec3(-2.3+sin(ph*1.7)*.12,-.12,-1.55);else R=vec3(-1.5+sin(ph*1.15)*.75,.45+sin(ph*.8)*.3,-1.1+sin(ph*1.5)*.5);
+    B=vec3(.12+sin(ph*.6)*.14,sin(ph*.95)*.3,.2);
+  }
+  else if(pose<9.5){
+    if(right){L=vec3(-.62+sin(ph*.35)*.05,.1,1.1);R=vec3(-.35,-.05,-1.5+sin(ph*.8)*.04);}
+    else{L=vec3(-.03,.14,.06);R=vec3(.05,1.05,-.45);}
+    B=vec3(.06+sin(ph*.8)*.03,0.,sin(ph*.4)*.12);
+  }
+  else if(pose<10.5){R=vec3(-.25,1.25+sin(ph*7.)*.02,0.);B.z=.05;}
+  else if(pose<11.5){
+    L=vec3(right?-.75:.35,.06,right?.95:.5);R=vec3(-1.9+side*.25,.35,-.5);B=vec3(.2,0.,.45);
+  }
+  else{L=vec3(right?-1.5:-.5,.08,right?1.75:1.35);R=vec3(right?-1.1:-.8,.2,-.35);B=vec3(.55,right?.0:.0,.25);}
+}
 void npcAnim(inout vec3 p,inout vec3 n){
-  float part=ka.y,ph=aAnim.x,sw=aAnim.y,pose=aAnim.z,cr=aAnim.w;
+  float part=ka.y,ph=aAnim.x,sw=aAnim.y,cr=aAnim.w;
   float side=mod(part,2.)>.5?1.:-1.;
+  float was=floor(aAnim.z/16.),pose=aAnim.z-was*16.;
+  vec3 L,R,B;npcPose(pose,side,ph,sw,cr,L,R,B);
+  if(aLook.z<.999){vec3 l,r,b;npcPose(was,side,ph,sw,cr,l,r,b);L=mix(l,L,aLook.z);R=mix(r,R,aLook.z);B=mix(b,B,aLook.z);}
   if(part>.5&&part<4.5){
-    float lp=ph+(side>0.?0.:3.14159);
-    float hipA=-sin(lp)*.5*sw-cr*1.35;
-    float knA=max(0.,sin(lp-1.3))*1.05*sw+.08*sw+cr*2.15;
-    if(pose>3.5&&pose<4.5){hipA=-.6+sin(ph*1.7+side)*.7;knA=.6+cos(ph*1.7+side)*.5;}
     vec3 HIP=vec3(side*.095,-.03,0.),KNEE=vec3(side*.095,-.45,0.);
-    if(part>2.5){mat3 r=rX(knA);p=r*(p-KNEE)+KNEE;n=r*n;}
-    mat3 r=rX(hipA);p=r*(p-HIP)+HIP;n=r*n;
+    if(part>2.5){mat3 r=rX(L.z);p=r*(p-KNEE)+KNEE;n=r*n;}
+    mat3 r=rX(L.x)*rZ(side*L.y);p=r*(p-HIP)+HIP;n=r*n;
   }else if(part>4.5&&part<8.5){
-    float ap=ph+(side>0.?3.14159:0.);
-    float shA=-sin(ap)*.42*sw,zA=.05,elA=-(.18+.4*sw*max(0.,-sin(ap)))-sw*.25;
-    bool right=side<0.;
-    if(pose>.5&&pose<1.5&&right){shA=-2.55;zA=.05;elA=-.1;}
-    else if(pose>1.5&&pose<2.5){shA=-2.6;zA=.35;elA=-1.95;}
-    else if(pose>2.5&&pose<3.5&&right){shA=-.4;zA=.38;elA=-2.35;}
-    else if(pose>3.5&&pose<4.5){shA=-1.4+sin(ph*1.3+side*2.)*1.1;zA=1.2+sin(ph*.9+side)*.4;elA=-.6;}
-    else if(pose>4.5&&pose<5.5&&right){shA=-.2;zA=2.5+sin(ph*2.6)*.35;elA=-.5;}
-    else if(pose>5.5&&pose<6.5){shA=-.55;zA=.25;elA=-1.35;}
     vec3 SH=vec3(side*.19,.48,0.),EL=vec3(side*.205,.2,0.);
-    if(part>6.5){mat3 r=rX(elA);p=r*(p-EL)+EL;n=r*n;}
-    mat3 r=rX(shA)*rZ(side*zA);p=r*(p-SH)+SH;n=r*n;
+    // hands up: the forearms point to the sky, the upper arms out to the sides
+    float up=(pose>9.5&&pose<10.5?aLook.z:0.)+(was>9.5&&was<10.5?1.-aLook.z:0.);
+    if(part>6.5){mat3 r=rZ(side*up*1.75)*rX(R.z);p=r*(p-EL)+EL;n=r*n;}
+    mat3 r=rX(R.x)*rZ(side*R.y);p=r*(p-SH)+SH;n=r*n;
   }else if(part>8.5){
-    mat3 r=rY(aLook.y)*rX(-aLook.x);vec3 NK=vec3(0.,.57,0.);p=r*(p-NK)+NK;n=r*n;
+    mat3 r=rY(aLook.y)*rX(-aLook.x-B.z);vec3 NK=vec3(0.,.57,0.);p=r*(p-NK)+NK;n=r*n;
   }
   if(part<.5||part>4.5){
-    float lean=max(0.,sw-.6)*.35+cr*.55;
-    mat3 r=rX(lean);vec3 PV=vec3(0.,-.05,0.);p=r*(p-PV)+PV;n=r*n;
+    mat3 r=rX(B.x)*rY(B.y);vec3 PV=vec3(0.,-.05,0.);p=r*(p-PV)+PV;n=r*n;
   }
   p.y+=cos(ph*2.)*.022*sw-cr*.4;
 }
@@ -187,7 +215,7 @@ void npcAnim(inout vec3 p,inout vec3 n){
   const PCAP = [160, 115, 110, 125, 90];                    // instances per body type
   const PTYPES = PCAP.map((n, v) => {
     const geo = personGeo(v);
-    const mesh = instMesh(geo, pplMat, n, false, [['aSkin', 3], ['aTop', 3], ['aBot', 3], ['aHair', 3], ['aAnim', 4], ['aLook', 2]]);
+    const mesh = instMesh(geo, pplMat, n, false, [['aSkin', 3], ['aTop', 3], ['aBot', 3], ['aHair', 3], ['aAnim', 4], ['aLook', 3]]);
     const at = geo.attributes;
     return { v, n, mesh, used: 0, vis: 0, A: at.aAnim, L: at.aLook, CA: [at.aSkin, at.aTop, at.aBot, at.aHair] };
   });
@@ -826,7 +854,7 @@ else if(g>3.5)vEm=vec3(1.,.84,.58)*(.04+uLamp*3.2);`);
     const ii = T.used++;
     const kid = (T.v === 0 || T.v === 3) && rnd() < .14;
     const p = mkProp('person', Object.assign({ vt: T.v, ii, i: A.people.length, r: .6, hy: .95, state, mass: .3, sp: 1.15 + rnd() * .5, ph: rnd() * 6, sw: 0, pose: 0, cr: 0, lp: 0, ly: 0,
-      sc: kid ? .64 + rnd() * .1 : .93 + rnd() * .14, yaw: 0, t: 0, lat: (rnd() - .5) * 2.2, resume: null, home: null, gx: 0, gz: 0, fx: 0, fz: 0, look: 0, wk: null, dir: 1, ax: 'x', o: 0 }, extra || {}));
+      sc: kid ? .64 + rnd() * .1 : .93 + rnd() * .14, yaw: 0, t: 0, lat: (rnd() - .5) * 2.2, resume: null, home: null, gx: 0, gz: 0, fx: 0, fz: 0, look: 0, sp0: 0, pp: 0, pb: 1, stT: 0, dn: 0, gu: 0, wk: null, dir: 1, ax: 'x', o: 0 }, extra || {}));
     if (kid) p.sp *= .85;
     dressPerson(p);
     A.people.push(p);
@@ -1168,6 +1196,14 @@ else if(g>3.5)vEm=vec3(1.,.84,.58)*(.04+uLamp*3.2);`);
       }
     }
   }
+  const STUM = 1.9, GETUP = 1.35, _eu = new THREE.Euler();   // seconds a trip takes; seconds to get up from the back
+  // someone landed on their back (props.js set state and orientation): remember the pose, get up facing the same way
+  function downStart(p) {
+    p.dn = 1; p.dt = 0; p.gu = 0; p.sw = 0; p.cr = 0; p.dy = p.pos.y; p.t = Math.max(p.t, GETUP + .6);
+    (p.dq || (p.dq = new THREE.Quaternion())).copy(p.q);
+    _v2.set(0, 1, 0).applyQuaternion(p.q); p.yaw = Math.atan2(-_v2.x, -_v2.z);
+    if (p.fq) p.q.copy(p.fq);
+  }
   function updatePeople(dt) {
     const G = SB.G, hp = G && G.hero ? G.hero.pos : _v.set(0, -999, 0), playing = G && G.live && G.live();
     const hs = G && G.hero ? G.hero.vel.length() : 0;
@@ -1175,9 +1211,11 @@ else if(g>3.5)vEm=vec3(1.,.84,.58)*(.04+uLamp*3.2);`);
     recycle(cam);
     for (const p of A.people) {
       const st = p.state;
-      if (st === 'fly' || st === 'held' || st === 'rest') { p.ph += dt * 9; p.pose = 4; p.sw = 1; p.cr = 0; p.lp = 0; continue; }
+      if (p.pb < 1) p.pb = Math.min(1, p.pb + dt * 5);
+      if (st !== 'down') p.dn = 0;
+      if (st === 'fly' || st === 'held' || st === 'rest') { p.ph += dt * 9; p.pose = st === 'held' ? 8 : st === 'fly' ? 4 : 9; p.sw = 0; p.cr = 0; p.lp = 0; p.ly = 0; p.stT = 0; if (st === 'fly') (p.fq || (p.fq = new THREE.Quaternion())).copy(p.q); continue; }
       const far = (p.pos.x - cam.x) ** 2 + (p.pos.z - cam.z) ** 2 > PVIS * PVIS;
-      let spd = 0, swT = 0, pose = p.idleK && st === 'idle' ? p.pose : 0, crT = 0, lpT = 0;
+      let spd = 0, swT = 0, lyT = 0, pose = p.idleK && st === 'idle' ? p.pose : 0, crT = 0, lpT = 0;
       // react to the hero
       if (playing && st !== 'down' && st !== 'flee' && st !== 'cower') {
         const dx = p.pos.x - hp.x, dz = p.pos.z - hp.z, d2 = dx * dx + dz * dz;
@@ -1256,6 +1294,10 @@ else if(g>3.5)vEm=vec3(1.,.84,.58)*(.04+uLamp*3.2);`);
           p.t -= dt;
           let dx = p.pos.x - p.fx, dz = p.pos.z - p.fz; const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
           spd = 5.2 + (p.ii % 5) * .25; swT = 1;
+          if (p.ii % 3 === 0) pose = 7; else lyT = Math.max(0, Math.sin(simT * 1.3 + p.ii)) > .8 ? (p.ii & 1 ? 1.15 : -1.15) : 0;   // arms in the air, or a glance over the shoulder
+          // now and then someone trips, falls flat and scrambles up again
+          if (p.stT > 0) { p.stT -= dt; p.t = Math.max(p.t, .5); const u = STUM - p.stT; spd *= u < .4 ? 1 - u * 1.6 : u < 1.15 ? .06 : .35; swT = u < .25 ? .8 : 0; pose = u < .45 ? 11 : 12; lyT = 0; if (p.stT <= 0) { p.stT = 0; setYaw(p, p.yaw); } }
+          else if (!far && rnd() < dt * .07) p.stT = STUM;
           let nx = p.pos.x + dx * spd * dt, nz = p.pos.z + dz * spd * dt;
           if (building(nx + dx * 1.2, nz + dz * 1.2) || sgAt(nx, nz) === 6 || wet(nx, nz)) {
             // slide along the wall / shore
@@ -1271,25 +1313,39 @@ else if(g>3.5)vEm=vec3(1.,.84,.58)*(.04+uLamp*3.2);`);
           break;
         }
         case 'cower': {
-          p.t -= dt; crT = 1; pose = 2;
+          p.t -= dt; crT = 1; pose = p.ii % 4 === 1 ? 10 : 2;
           turnTo(p, Math.atan2(p.pos.x - p.fx, p.pos.z - p.fz), dt, 6);
           if (p.t <= 0) { p.state = 'flee'; p.t = 3 + rnd() * 3; }
           break;
         }
         case 'down': {
-          p.t -= dt; pose = 4; swT = 0;
-          if (p.t <= 0) { p.state = 'flee'; p.t = 4; p.pos.y = p.hy + GH(p.pos.x, p.pos.z); setYaw(p, rnd() * TAU); if (!p.fx && !p.fz) { p.fx = p.pos.x + 1; p.fz = p.pos.z; } }
+          if (!p.dn) downStart(p);
+          p.t -= dt; p.dt += dt; pose = 9; swT = 0;
+          const k0 = Math.min(1, p.dt / .16);
+          if (p.t > GETUP || p.dt < .3) { p.gu = 0; if (k0 < 1 && p.fq) p.q.copy(p.fq).slerp(p.dq, k0); else p.q.copy(p.dq); p.pos.y = p.dy + (p.dt < .34 ? Math.sin(Math.PI * p.dt / .34) * .12 : 0); }
+          else { // sit up, get the feet under the body, stand
+            const u = clamp(1 - p.t / GETUP, 0, 1), a = clamp(u / .55, 0, 1), b = clamp((u - .5) / .5, 0, 1), ea = a * a * (3 - 2 * a), eb = b * b * (3 - 2 * b);
+            p.q.setFromEuler(_eu.set(-Math.PI / 2 * (1 - ea) + Math.sin(Math.PI * eb) * .22, p.yaw, 0, 'YXZ'));
+            p.gu = ea; p.pos.y = p.dy + (p.hy + GH(p.pos.x, p.pos.z) - p.dy) * ea; p.cr = Math.sin(Math.PI / 2 * Math.min(1, a * 1.3)) * (1 - eb) * .95; crT = p.cr; pose = u < .3 ? 9 : u < .75 ? 12 : 0;
+          }
+          if (p.t <= 0) { p.dn = 0; p.gu = 0; p.state = 'flee'; p.t = 4; p.pos.y = p.hy + GH(p.pos.x, p.pos.z); setYaw(p, p.yaw); if (!p.fx && !p.fz) { p.fx = p.pos.x + 1; p.fz = p.pos.z; } }
           break;
         }
         default: if (p.state !== 'idle') { recover(p); }
       }
       if (p.state !== 'down') p.pos.y = p.hy + GH(p.pos.x, p.pos.z);
+      if (p.stT > 0 && p.state === 'flee') {
+        const u = STUM - p.stT, d = u < .45 ? (u / .45) ** 2 : u < .8 ? 1 : Math.max(0, 1 - (u - .8) / (STUM - .8)), e = d * d * (3 - 2 * d);
+        p.q.setFromEuler(_eu.set(e * 1.45, p.yaw, 0, 'YXZ')); p.pos.y -= e * .66 * p.sc;
+      } else if (p.stT > 0) { p.stT = 0; setYaw(p, p.yaw); }
       // a hole opened under someone who isn't walking (physics only checks walk/flee): let them fall in
       if (dmg && p.state !== 'walk' && p.state !== 'flee' && G.drop && W.groundHeightAt(p.pos.x, p.pos.z) < -.9 && !wet(p.pos.x, p.pos.z)) { G.drop(p, 0, 0, 0); continue; }
       if (far) continue;
-      p.ph += dt * (spd > 0 ? spd * WALK_RATE / (p.sc * (swT > .9 ? 1.7 : 1)) : 0);
+      p.ph += dt * (spd > 0 ? spd * WALK_RATE / (p.sc * (swT > .9 ? 1.7 : 1)) : p.state === 'idle' || p.state === 'walk' || p.state === 'watch' ? 2.5 : 4);
       const k = 1 - Math.exp(-dt * 6);
       p.sw += (swT - p.sw) * k; p.cr += (crT - p.cr) * k; p.lp += (lpT - p.lp) * k;
+      if (p.state === 'idle' || p.state === 'walk') lyT = Math.sin(simT * .37 + p.ii * 2.1) * Math.sin(simT * .23 + p.ii) * .8;
+      p.ly += (lyT - p.ly) * k;
       if (p.state !== 'idle' || !p.idleK) p.pose = pose;
     }
   }
@@ -1329,13 +1385,15 @@ else if(g>3.5)vEm=vec3(1.,.84,.58)*(.04+uLamp*3.2);`);
       const dx = p.pos.x - cam.x, dz = p.pos.z - cam.z, held = p.state === 'held' || p.state === 'fly';
       if (dx * dx + dz * dz > PVIS * PVIS && !held) continue;
       const T = PTYPES[p.vt], i = T.vis++;
-      const sc = p.sc, standing = p.state !== 'down' && !held;
+      if (p.state === 'down' && !p.dn) { downStart(p); p.pose = 9; }
+      const sc = p.sc, up = held ? 0 : p.state === 'down' ? p.gu : 1;
+      if (p.pb >= 1 && p.pose !== p.sp0) { p.pp = p.sp0; p.sp0 = p.pose; p.pb = 0; }
       _s.set(sc, sc, sc);
-      _v.copy(p.pos); if (standing) _v.y += (sc - 1) * .95;
+      _v.copy(p.pos); _v.y += (sc - 1) * .95 * up;
       _m.compose(_v, p.q, _s); _m.toArray(T.mesh.instanceMatrix.array, i * 16);
       const A4 = T.A.array, L2 = T.L.array, pc = p.col;
-      A4[i * 4] = p.ph; A4[i * 4 + 1] = p.sw; A4[i * 4 + 2] = p.pose; A4[i * 4 + 3] = p.cr;
-      L2[i * 2] = p.lp; L2[i * 2 + 1] = 0;
+      A4[i * 4] = p.ph; A4[i * 4 + 1] = p.sw; A4[i * 4 + 2] = p.sp0 + 16 * p.pp; A4[i * 4 + 3] = p.cr;
+      L2[i * 3] = p.lp; L2[i * 3 + 1] = p.ly; L2[i * 3 + 2] = p.pb;
       for (let k = 0; k < 4; k++) { const a = T.CA[k].array; a[i * 3] = pc[k * 3]; a[i * 3 + 1] = pc[k * 3 + 1]; a[i * 3 + 2] = pc[k * 3 + 2]; }
     }
     for (const t of PTYPES) {
