@@ -9,6 +9,7 @@
   const fmt = n => Math.round(n).toLocaleString('en-US');
   const fmtT = t => { const m = Math.floor(t / 60), s = t - m * 60; return (m ? m + ':' + (s < 10 ? '0' : '') : '') + s.toFixed(2); };
   const fmtDur = s => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h}h ${m}m` : `${m}m ${Math.floor(s % 60)}s`; };
+  const FN = () => (SB.FACTION && SB.FACTION.name) || 'Flaxan'; // the invaders' name
   const pad = n => String(n).padStart(2, '0');
   // hero stats: {strength, speed, durability, power, intelligence} on 1-10 (older rosters used an array of three 0-100 values)
   const STAT_ORDER = ['strength', 'speed', 'durability', 'power', 'intelligence'];
@@ -163,7 +164,10 @@
           <button class="btn ghost sm" data-go="extras" data-extab="updates" style="margin-top:6px">All updates</button></div>
         <div class="nameplate"><div><div class="ct"><b>${pad(prof.hero + 1)}</b> / ${pad(n)}</div><div class="nm">${esc(D.name)}</div><div class="rl">${esc(D.role)}</div></div>
           <div class="arrows"><button class="arw" data-hero="-1" aria-label="Previous hero">${I('back')}</button><button class="arw" data-hero="1" aria-label="Next hero">${I('next')}</button></div></div>
-        <div class="modes">
+        <div class="modes three">
+          <button class="mode inv" data-start="invasion"><div class="th" style="${T.invasion ? `background-image:url(${T.invasion})` : ''}"></div><span class="tag">DEFEND THE CITY</span>
+            <div class="bd"><div><div class="t">${esc(FN())} invasion</div><div class="d">Destroy their rocket cores, then the mothership.</div>
+            <div class="meta"><span>Best time <b>${prof.best.invasion ? fmtDur(prof.best.invasion) : '—'}</b></span></div></div><span class="btn">${I('play')} Play</span></div></button>
           <button class="mode" data-start="sandbox"><div class="th" style="${T.sandbox ? `background-image:url(${T.sandbox})` : ''}"></div><span class="tag">FREE ROAM</span>
             <div class="bd"><div><div class="t">Sandbox</div><div class="d">Fly, destroy and explore the city freely.</div>
             <div class="meta"><span>Best score <b>${fmt(prof.best.score)}</b></span></div></div><span class="btn">${I('play')} Play</span></div></button>
@@ -190,7 +194,12 @@
     render() {
       const T = UI.thumbs, m = SB.G.race.medals;
       const best = prof.best.race, medal = !best ? null : best <= m[0] ? 'gold' : best <= m[1] ? 'silver' : best <= m[2] ? 'bronze' : null;
-      return `<div class="play">
+      return `<div class="play three">
+        <div class="pcardx panel inv"><div class="th" style="${T.invasion ? `background-image:url(${T.invasion})` : ''}"></div><div class="bd">
+          <div><div class="lbl" style="color:var(--inv)">Defend the city</div><div class="t">${esc(FN())} invasion</div></div>
+          <ul><li>${I('burst')} Five ships land around the city. Destroy the rocket core in each one</li><li>${I('dome')} That drops the shield around the mothership. Then take out its core</li>
+          <li>${I('ppl')} Fight warriors, fighters and battleships. Cores left alone launch strikes on the city</li></ul>
+          <div class="go"><div class="best">Best time<br><b>${prof.best.invasion ? fmtDur(prof.best.invasion) : '—'}</b></div><button class="btn" data-start="invasion">${I('play')} Defend</button></div></div></div>
         <div class="pcardx panel"><div class="th" style="${T.sandbox ? `background-image:url(${T.sandbox})` : ''}"></div><div class="bd">
           <div><div class="lbl" style="color:var(--gold)">Free roam</div><div class="t">Sandbox</div></div>
           <ul><li>${I('city')} A whole city to tear apart, block by block</li><li>${I('hand')} Lift cars, buses, people, building chunks and the street itself</li>
@@ -282,7 +291,7 @@
         body = `<div class="stats">${box('Level', level(prof.xp))}${box('Total points', fmt(st.points))}${box('Buildings toppled', fmt(st.towers))}${box('Blocks smashed', fmt(st.blocks))}
           ${box('Cars wrecked', fmt(st.cars))}${box('People lifted', fmt(st.people))}${box('Things thrown', fmt(st.throws))}${box('Ground slams', fmt(st.slams))}
           ${box('Top speed', fmt(st.topSpeed), 'km/h')}${box('Time in the air', fmtDur(st.flight))}${box('Races finished', fmt(st.races))}${box('Best race', prof.best.race ? fmtT(prof.best.race) : '—', prof.best.race ? 's' : '')}
-          ${box('Best sandbox score', fmt(prof.best.score))}${box('Achievements', got + ' / ' + ACH.length)}</div>`;
+          ${box('Best sandbox score', fmt(prof.best.score))}${box('Invasions won', fmt(st.invWins || 0))}${box('Best invasion', prof.best.invasion ? fmtDur(prof.best.invasion) : '—')}${box('Best invasion score', fmt(prof.best.invasionScore || 0))}${box('Warriors defeated', fmt(st.warriors || 0))}${box('Achievements', got + ' / ' + ACH.length)}</div>`;
       } else body = UPDATES.map(u => `<div class="upd"><div class="vv"><b>Version ${u.v}</b><span>${esc(u.tag)}</span><em>${u.date}</em></div><ul>${u.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
       return `<div class="sheet panel"><div class="hd"><h2 class="h"><small>MORE</small>Extras</h2>
         <div class="prog">${got} / ${ACH.length}<div class="xpbar"><i style="width:${got / ACH.length * 100}%"></i></div></div></div>
@@ -324,7 +333,7 @@
   menu.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.nav) { SB.audio.ui(); stack = []; UI.show(t.dataset.nav, false); if (t.dataset.nav !== 'home') stack = ['home']; return; }
-    if (t.dataset.start) { SB.audio.init(); SB.audio.ui(); t.dataset.start === 'race' ? SB.G.startRace() : SB.G.startSandbox(); return; }
+    if (t.dataset.start) { SB.audio.init(); SB.audio.ui(); t.dataset.start === 'race' ? SB.G.startRace() : t.dataset.start === 'invasion' ? SB.G.startInvasion() : SB.G.startSandbox(); return; }
     if (t.dataset.go) { SB.audio.ui(); if (t.dataset.extab) UI.state.exTab = t.dataset.extab; UI.show(t.dataset.go); return; }
     if (t.hasAttribute('data-back')) { SB.audio.ui(); UI.back(); return; }
     const tile = t.dataset.tile;
@@ -339,13 +348,14 @@
 
   /* ---------- modal: pause, controls, results ---------- */
   function openModal(kind, html) { modal.dataset.kind = kind; modal.innerHTML = html; modal.classList.remove('hidden'); }
+  UI.openModal = openModal; UI.fmt = fmt; UI.fmtDur = fmtDur;
   function closeModal() { modal.classList.add('hidden'); modal.innerHTML = ''; modal.dataset.kind = ''; }
   UI.showPause = () => {
     menu.classList.add('hidden');
-    const race = SB.G.st.mode === 'race';
-    openModal('pause', `<div class="dlg panel"><h2 class="h"><small>${race ? 'RACING' : 'SANDBOX'}</small>Paused</h2>
+    const race = SB.G.st.mode === 'race', inv = SB.G.st.mode === 'invasion';
+    openModal('pause', `<div class="dlg panel"><h2 class="h"><small>${race ? 'RACING' : inv ? esc(FN().toUpperCase()) + ' INVASION' : 'SANDBOX'}</small>Paused</h2>
       <button class="btn" data-m="resume">${I('play')} Resume</button>
-      <button class="btn ghost" data-m="restart">${I('redo')} ${race ? 'Restart race' : 'Rebuild city &amp; restart'}</button>
+      <button class="btn ghost" data-m="restart">${I('redo')} ${race ? 'Restart race' : inv ? 'Restart invasion' : 'Rebuild city &amp; restart'}</button>
       <button class="btn ghost" data-m="settings">${I('gear')} Settings</button>
       <button class="btn ghost" data-m="controls">${I('keys')} Controls</button>
       <button class="btn ghost" data-m="quit">${I('exit')} Quit to menu</button></div>`);
@@ -436,7 +446,8 @@
     menu.classList.add('hidden'); closeModal();
     hud.classList.remove('hidden');
     H.hRace.classList.toggle('hidden', mode !== 'race');
-    H.hScoreBox.classList.toggle('hidden', mode === 'race');
+    H.hScoreBox.classList.toggle('hidden', mode !== 'sandbox');
+    if (mode !== 'race') { H.hCount.classList.add('hidden'); H.hArrow.classList.add('hidden'); }
     H.hTips.style.opacity = 1; tipT = 14;
     UI.onHero(SB.G.hero.idx);
     UI.applyTouch();
@@ -465,10 +476,11 @@
         mctx.beginPath(); mctx.arc(x, y, i === R.idx ? 12 : 7, 0, 7); mctx.fill();
         if (i === R.idx) { mctx.strokeStyle = '#1a1405'; mctx.lineWidth = 3; mctx.stroke(); }
       }
-    } else {
+    } else if (G.st.mode === 'sandbox') {
       mctx.fillStyle = '#ff5d5d';
       for (const c of SB.A.cars) { if (c.burnt) continue; const x = (c.pos.x - h.x) * k, y = (c.pos.z - h.z) * k; if (x * x + y * y < 32000) mctx.fillRect(x - 2.5, y - 2.5, 5, 5); }
     }
+    if (G.st.mode === 'invasion') G.invasion.drawMap(mctx, h, k, S / 2, yaw);
     mctx.setTransform(1, 0, 0, 1, 0, 0);
     mctx.translate(S / 2, S / 2);
     mctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--acc') || '#f2b52e';
@@ -489,7 +501,7 @@
       H.hCombo.style.opacity = st.combo > 0 ? 1 : .35;
       H.hComboBar.style.width = (clamp(st.comboT / 3, 0, 1) * 100).toFixed(0) + '%';
       setT('hTow', String(st.session.towers)); setT('hCar', String(st.session.cars)); setT('hPpl', String(st.session.people));
-    } else {
+    } else if (st.mode === 'race') {
       const R = G.race;
       setT('rTime', fmtT(R.t)); setT('rRing', `${Math.min(R.idx, R.N)}/${R.N}`);
       const tgt = R.medals.findIndex(m => R.t <= m);

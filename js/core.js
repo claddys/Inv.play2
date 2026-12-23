@@ -267,6 +267,16 @@ window.SB = {};
   au.whoosh = () => noiseHit(.35, 400, 2400, .35, 'bandpass');
   au.sonic = () => { noiseHit(1, 3000, 60, 1.2); tone(1, 160, 30, .7); };
   au.ring = () => { tone(.25, 880, 1320, .25, 'triangle'); tone(.18, 1320, 1760, .3, 'sine'); };
+  // invasion: energy weapons, shield, sirens. p = where it happens (quieter with distance)
+  au.laser = (v = .3, p) => { v *= vol(p); tone(v * .5, 1500 + rnd() * 300, 320, .14, 'sawtooth'); tone(v * .5, 900, 180, .16, 'square'); };
+  au.plasma = (v = .4, p) => { v *= vol(p); tone(v, 220, 70, .4, 'sawtooth'); noiseHit(v * .5, 900, 200, .3, 'bandpass'); };
+  au.shield = (v = .5, p) => { v *= vol(p); tone(v, 340, 720, .3, 'triangle'); tone(v * .7, 510, 1080, .4, 'sine'); noiseHit(v * .3, 3000, 900, .25, 'bandpass'); };
+  au.hurt = (v = .5) => { noiseHit(v, 900, 120, .18); tone(v * .8, 190, 70, .2, 'square'); };
+  au.charge = (v = .5, dur = 1.6, p) => { v *= vol(p); tone(v * .5, 70, 620, dur, 'sawtooth'); tone(v * .4, 140, 1240, dur, 'sine'); };
+  au.power = (v = .8, p) => { v *= vol(p); tone(v, 900, 40, 1.8, 'sawtooth'); noiseHit(v * .6, 4000, 80, 1.6); };
+  au.siren = (v = .16) => { const AC = au.ctx; if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = 'triangle';
+    for (let i = 0; i < 3; i++) { o.frequency.setValueAtTime(420, t + i * 1.1); o.frequency.linearRampToValueAtTime(840, t + i * 1.1 + .55); o.frequency.linearRampToValueAtTime(420, t + i * 1.1 + 1.1); }
+    g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + 2.9); g.gain.linearRampToValueAtTime(.0001, t + 3.3); o.connect(g); g.connect(sfxG); o.start(t); o.stop(t + 3.35); };
   au.ui = () => tone(.12, 620, 900, .08, 'triangle');
   au.beep = (hi) => tone(.25, hi ? 1200 : 700, hi ? 1200 : 700, hi ? .5 : .18, 'square');
 

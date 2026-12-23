@@ -34,6 +34,12 @@
     { id: 'race', name: 'Checkered Flag', desc: 'Finish a race.' },
     { id: 'gold', name: 'Gold Rush', desc: 'Win a gold medal in Racing.' },
     { id: 'score', name: 'Wrecking Ball', desc: 'Score 100,000 points in one session.' },
+    { id: 'inv_core', name: 'Core Breaker', desc: 'Destroy a rocket core during an invasion.' },
+    { id: 'inv_shield', name: 'Shields Down', desc: 'Destroy all five ships and collapse the mothership\u2019s shield.' },
+    { id: 'inv_win', name: 'City Defender', desc: 'Win an invasion.' },
+    { id: 'inv_clean', name: 'Still Standing', desc: 'Win an invasion without being knocked out.' },
+    { id: 'inv_fast', name: 'Swift Response', desc: 'Win an invasion in under 8 minutes.' },
+    { id: 'inv_shot', name: 'Interceptor', desc: 'Shoot down 5 strike rockets in one invasion.' },
   ];
   G.unlock = id => {
     if (prof.ach[id]) return;
@@ -41,9 +47,13 @@
     const a = G.ACH.find(x => x.id === id);
     if (a) SB.UI.toast('Achievement unlocked', a.name, 'trophy');
   };
-  const live = G.live = () => st.mode === 'sandbox' || st.mode === 'race';
+  const live = G.live = () => st.mode === 'sandbox' || st.mode === 'race' || st.mode === 'invasion';
+  // G.muted is set while enemy fire wrecks things: no points, no statistics, no harm to other enemies.
+  // During an invasion only invasion.js awards points (it sets G.scoring): breaking the city you defend earns nothing.
+  G.muted = G.scoring = false;
+  const scores = () => live() && !G.muted && (st.mode !== 'invasion' || G.scoring);
   G.addPts = (n, label) => {
-    if (!live()) return 0;
+    if (!scores()) return 0;
     const p = Math.round(n * st.mult);
     st.score += p; prof.stats.points += p; prof.xp += p;
     if (label) SB.UI.pop(label, p);
@@ -51,14 +61,15 @@
     return p;
   };
   G.comboAdd = k => {
-    if (!live()) return;
+    if (!scores()) return;
     st.combo += k; st.comboT = 3; st.mult = 1 + Math.min(9, Math.floor(st.combo / 40));
     if (st.mult >= 5) G.unlock('combo');
   };
-  G.onBlocks = n => { if (!live()) return; G.comboAdd(n); G.addPts(n); st.session.blocks += n; prof.stats.blocks += n; };
+  G.onBlocks = n => { if (!live() || G.muted) return; G.comboAdd(n); G.addPts(n); st.session.blocks += n; prof.stats.blocks += n; };
   G.onTowerDown = (b, n, pos) => {
     au.rumble(clamp(n / 400, .4, 1), pos);
     if (!live()) return;
+    if (st.mode === 'invasion') { G.invasion.onTower(b, pos); return; }
     st.session.towers++; prof.stats.towers++;
     G.comboAdd(25);
     G.addPts(250 + Math.min(1500, n * 2), n > 300 ? 'Skyscraper down!' : 'Building down!');
@@ -141,7 +152,7 @@
 
   /* =================== modes =================== */
   function resetRun() {
-    keepBest();
+    keepBest(); if (G.invasion) G.invasion.stop();
     st.score = 0; st.combo = 0; st.mult = 1; st.comboT = 0; st.session = newSession();
     hero.vel.set(0, 0, 0); hero.held = null; hero.slam = false; hero.dash = 0;
     G.look(0, -.08); FX.shake = 0;
@@ -163,7 +174,24 @@
     if (hero.held) { hero.held.state = 'fly'; hero.held = null; }
     hero.pos.copy(W.map.raceStart); raceSetup(); begin();
   };
-  G.restart = () => { if (st.mode === 'race') G.startRace(); else { G.rebuild(); G.startSandbox(); } };
+  // the invasion starts from an undamaged city
+  function cityDamaged() {
+    if (W.groundDamaged && W.groundDamaged()) return true;
+    for (const b of W.blds) if (b.down) return true;
+    for (let i = 0, n = W.cellCount(); i < n; i++) if (!W.cAlive[i]) return true;
+    return false;
+  }
+  G.startInvasion = () => {
+    if (!G.invasion) return;
+    if (G.abilities) G.abilities.clear();
+    if (hero.held) { hero.held.state = 'fly'; hero.held = null; }
+    resetRun(); race.setVisible(false); race.state = 'off';
+    hero.pos.copy(W.map.spawn);
+    if (cityDamaged()) G.rebuild();
+    hero.pos.copy(W.map.spawn); st.mode = 'invasion';
+    G.invasion.start(); begin();
+  };
+  G.restart = () => { if (st.mode === 'race') G.startRace(); else if (st.mode === 'invasion') G.startInvasion(); else { G.rebuild(); G.startSandbox(); } };
   G.pause = () => {
     if (!live() || st.paused) return;
     st.paused = true; st.pausedAt = performance.now(); G.release(); for (const k in K) K[k] = false;
@@ -173,7 +201,7 @@
   G.resume = () => { if (!st.paused) return; st.paused = false; SB.UI.hidePause(); if (!G.isTouch()) G.tryLock(); };
   function keepBest() { if (st.mode === 'sandbox' && st.score > prof.best.score) prof.best.score = st.score; }
   G.quitToMenu = () => {
-    keepBest(); if (G.abilities) G.abilities.clear();
+    keepBest(); if (G.invasion) G.invasion.stop(); if (G.abilities) G.abilities.clear();
     st.mode = 'menu'; st.paused = false; race.state = 'off'; race.setVisible(false);
     if (hero.held) { hero.held.state = 'fly'; hero.held = null; }
     G.release(); au.wind(0, false); SB.saveProfile();
@@ -246,14 +274,15 @@
     const dt = Math.min(rdt, .05);
     st.time += dt;
     const playing = live() && !st.paused;
-    if (playing) {
+    if (playing) { // race.state 'count' = controls locked, 'done' = finished (the invasion uses both)
       G.steer(dt); G.camBasis();
       if (race.state === 'count') { hero.vel.set(0, 0, 0); }
       else if (race.state !== 'done') G.heroUpdate(dt);
       else hero.vel.multiplyScalar(Math.exp(-3 * dt));
       G.updateHeld(dt);
       if (G.abilities && race.state !== 'count') G.abilities.update(dt);
-      raceUpdate(dt);
+      if (st.mode === 'race') raceUpdate(dt);
+      if (st.mode === 'invasion') G.invasion.update(dt);
       if (st.comboT > 0) { st.comboT -= dt; if (st.comboT <= 0) { st.combo = 0; st.mult = 1; } }
       prof.stats.flight += dt;
       saveT += dt; if (saveT > 10) { saveT = 0; SB.saveProfile(); }
@@ -270,7 +299,7 @@
     FX.flash.intensity *= Math.exp(-7 * dt);
     A.writeInstances();
     if (st.mode === 'menu') { G.showCamera(dt, st.time); G.pose(dt, st.time, true); FX.cone.visible = false; }
-    else { G.pose(dt, st.time, false); G.playCamera(dt); }
+    else { G.pose(dt, st.time, false); if (!(st.mode === 'invasion' && G.invasion.camera(st.paused ? 0 : dt))) G.playCamera(dt); }
     W.flush();
     au.wind(hero.vel.length(), playing);
     SB.UI.tick(dt);

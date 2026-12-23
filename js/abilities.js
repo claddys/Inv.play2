@@ -12,6 +12,9 @@
   const shake = k => { FX.shake = Math.max(FX.shake, k * SB.settings.shake); };
   const ground = (x, z) => W.groundHeightAt ? Math.max(-3, W.groundHeightAt(x, z)) : 0;
   const each = f => { A.cars.forEach(f); A.people.forEach(f); G.props.forEach(f); G.foes.forEach(f); };
+  // enemies can be ships: measure from their surface, and let effects that touch them every frame land only every `s` seconds
+  const gap = (q, l) => q.big ? Math.max(0, l - q.r) : l;
+  const rest = (q, s) => { if (q.type !== 'foe') return false; const o = q.owner || q; if (G.st.time < (o.nextTick || 0)) return true; o.nextTick = G.st.time + s; return false; };
   const spark = (p, n, sp, c, size = .6, life = .5) => { for (let i = 0; i < n; i++) FX.fire.emit(p.x, p.y, p.z, (rnd() - .5) * sp, (rnd() - .5) * sp, (rnd() - .5) * sp, c[0], c[1], c[2], size * (.6 + rnd() * .8), life * (.6 + rnd() * .8), -.4, 1.5, 0, .9); };
   const rgb = () => hero.D.trail;
   const palm = (side, out) => G.handPos(side, out) || out.copy(hero.pos);
@@ -21,6 +24,13 @@
     if (push) G.impulse(p, R * 2 + 3, push, !!chain);
     if (p.y < 12 && W.hitFurniture) W.hitFurniture(p, R + 1.5, dir ? dir.x * 30 : 0, dir ? dir.z * 30 : 0);
     return n;
+  }
+
+  // extra weight against enemies only: one blow of `v` to each enemy touching the sphere (a ship counts once)
+  const bashed = new Set();
+  function bash(p, R, d, v) {
+    if (!G.foes.length) return; bashed.clear(); const l = d.length() || 1;
+    for (const q of G.foes) { const w = q.owner || q; if (q.state === 'held' || bashed.has(w) || q.pos.distanceTo(p) > q.r + R) continue; bashed.add(w); G.hitPoint.copy(p); G.launch(q, d.x / l * v, d.y / l * v, d.z / l * v); }
   }
 
   /* =================== materials and meshes =================== */
@@ -100,14 +110,17 @@
   const aimDir = (from, out) => { G.aimPoint(out); out.sub(from); const l = out.length(); return l > 3 ? out.multiplyScalar(1 / l) : out.copy(camF); };
   // straight-flying projectile. o: {mesh, pos, dir, speed, range, step(p, dist), hit(p), radius, pierce}
   function shoot(o) {
-    scene.add(o.mesh); const p = o.pos.clone(), d = o.dir.clone(); let dist = 0;
+    scene.add(o.mesh); const p = o.pos.clone(), d = o.dir.clone(), struck = new Set(); let dist = 0;
     return run({
       update(dt) {
         const L = o.speed * dt, n = Math.max(1, Math.ceil(L / 3));
         for (let i = 0; i < n; i++) {
           p.addScaledVector(d, L / n); dist += L / n;
           const floor = p.y < ground(p.x, p.z) + .4, wall = W.cellAt(p) >= 0; let body = false;
-          each(q => { if (q.state !== 'held' && q.pos.distanceTo(p) < (q.r || 1) + (o.radius || 1)) body = true; });
+          each(q => {
+            if (q.state === 'held' || q.pos.distanceTo(p) >= (q.r || 1) + (o.radius || 1)) return; body = true;
+            const w = q.owner || q; if (q.type === 'foe' && o.push && !struck.has(w)) { struck.add(w); G.hitPoint.copy(p); G.launch(q, d.x * o.push, d.y * o.push + 4, d.z * o.push); }
+          });
           if (o.pierce && (wall || body)) o.step(p, d);
           if (floor || (!o.pierce && (wall || body)) || dist > o.range) { if (floor || wall || body || o.pierce) o.hit(p, d); return true; }
         }
@@ -122,8 +135,8 @@
       const m = buildShield(), p = palm(-1, new V3()), d = aimDir(p, new V3()), tgt = new V3(), done = new Set(); let hops = 5, back = false;
       m.scale.setScalar(1.7); scene.add(m); au.whoosh();
       const pick = () => { // nearest thing in reach that has not been struck yet
-        let best = null, bd = 45; each(q => { if (q.state === 'held' || done.has(q)) return; const l = q.pos.distanceTo(p); if (l < bd) { bd = l; best = q; } });
-        if (best) d.copy(best.pos).sub(p).normalize(); return best;
+        let best = null, bd = 45; each(q => { if (q.state === 'held' || done.has(q)) return; if (q.owner && done.has(q.owner)) return; const l = gap(q, q.pos.distanceTo(p)); if (l < bd) { bd = l; best = q; } });
+        if (best) d.copy(best.pos).sub(p).normalize(); return best; // a ship counts as one target
       };
       run({
         update(dt, t) {
@@ -134,7 +147,7 @@
             p.addScaledVector(d, v * dt / n);
             if (back) continue;
             let hit = blast(p, 2.2, d, 90, 0) > 0;
-            each(q => { if (done.has(q) || q.state === 'held' || q.pos.distanceTo(p) > (q.r || 1) + 1.8) return; done.add(q); hit = true; const s = q.type === 'person' ? 14 : 46 / Math.sqrt(q.mass || 1) + 12; G.launch(q, d.x * s, 9, d.z * s); if (q.type === 'car') G.explodeCar(q, .1); });
+            each(q => { if (done.has(q) || (q.owner && done.has(q.owner)) || q.state === 'held' || q.pos.distanceTo(p) > (q.r || 1) + 1.8) return; done.add(q); if (q.owner) done.add(q.owner); hit = true; G.hitPoint.copy(p); const s = q.big ? 150 : q.type === 'person' ? 14 : 46 / Math.sqrt(q.mass || 1) + 12; G.launch(q, d.x * s, 9, d.z * s); if (q.type === 'car') G.explodeCar(q, .1); });
             const g = ground(p.x, p.z) + .6; if (p.y < g) { p.y = g; d.y = Math.abs(d.y) * .4; }
             if (hit) { hops--; shake(.3); au.crunch(.7, p); FX.ring(p, d, .3, 5, .25, .8, 0xffd9a0); if (hops <= 0 || !pick()) back = true; }
           }
@@ -167,7 +180,7 @@
       const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), lightMat('#ffb765', .5)); scene.add(m); hero.buff = 1.7; let pulse = 0; au.boom(.6); shake(.4);
       run({ dur: 7, slot: 2, update(dt, t) {
         const R = 3.4 * Math.min(1, t * 5); m.scale.setScalar(R * (1 + .02 * Math.sin(t * 12))); m.rotation.y += dt * .8; m.position.copy(hero.pos); m.material.uniforms.uA.value = .5 * sstep(7, 6.2, t);
-        each(q => { if (q.state === 'held') return; const l = q.pos.distanceTo(hero.pos); if (l < R + 3 + (q.r || 0)) { _a.copy(q.pos).sub(hero.pos).normalize(); const s = 24 / Math.sqrt(q.mass || 1) + 12; G.launch(q, _a.x * s, 9, _a.z * s); FX.ring(q.pos, _a, .3, 3, .25, .6, hero.accHex); } });
+        each(q => { if (q.state === 'held') return; const l = q.pos.distanceTo(hero.pos); if (l < R + 3 + (q.r || 0) && !rest(q, .4)) { _a.copy(q.pos).sub(hero.pos).normalize(); const s = 24 / Math.sqrt(q.mass || 1) + 12; G.launch(q, _a.x * s, 9, _a.z * s); FX.ring(q.pos, _a, .3, 3, .25, .6, hero.accHex); } });
         pulse += dt; if (pulse > 1) { pulse = 0; FX.ring(hero.pos, UP, 2, 12, .6, .5, hero.accHex); G.impulse(hero.pos, 12, 14, false); }
         return t > 7;
       }, end() { free(m); hero.buff = 1; } });
@@ -186,7 +199,7 @@
         g.position.copy(hero.pos).addScaledVector(f, .8); g.quaternion.setFromUnitVectors(UP, _a); g.scale.setScalar(L * Math.min(1, .2 + t * 5));
         if (!hit && t > T0 + .14) {
           hit = true; _b.copy(hero.pos).addScaledVector(_a, L * .92); const low2 = _b.y - ground(_b.x, _b.z) < 6;
-          blast(_b, 7, f, 90, 48, true); if (low2) G.shockwave(_b, 26); else { FX.ring(_b, UP, 1, 20, .6, .9, 0x38e8ff); au.boom(1, _b); } spark(_b, 60, 60, rgb(), 1.2, .8); shake(1.3);
+          blast(_b, 7, f, 90, 48, true); bash(_b, 9, _a, 170); if (low2) G.shockwave(_b, 26); else { FX.ring(_b, UP, 1, 20, .6, .9, 0x38e8ff); au.boom(1, _b); } spark(_b, 60, 60, rgb(), 1.2, .8); shake(1.3);
         }
         g.children[0].material.uniforms.uA.value = t > T0 + .35 ? 1 - (t - T0 - .35) / .25 : 1; return t > T0 + .6;
       }, end() { free(g); hero.conjuring = false; } });
@@ -200,7 +213,7 @@
         for (let q = prev + .16; q <= k + 1e-3; q += .16) { // sample the arc so fast swings leave no gaps
           prev = q; _b.copy(f).applyAxisAngle(n, q);
           for (let l = 5; l <= L * 1.08; l += 4) { _c.copy(hero.pos).addScaledVector(_b, l); W.destroySphere(_c, .9, _b, 55); if (rnd() < .5) FX.fire.emit(_c.x, _c.y, _c.z, 0, 0, 0, .35, .95, 1, 1.4, .3, -3, 0, 0, .7); }
-          each(o => { if (struck.has(o) || o.state === 'held') return; _d.copy(o.pos).sub(hero.pos); const h = Math.abs(_d.dot(n)), l = _d.length(); if (h > (o.r || 1) + 1.5 || l > L * 1.1 || _d.dot(_b) < l * .96) return; struck.add(o); const v = 34 / Math.sqrt(o.mass || 1) + 8; G.launch(o, _b.x * v, 12, _b.z * v); if (o.type === 'car') G.explodeCar(o, .25); });
+          each(o => { if (struck.has(o) || o.state === 'held') return; _d.copy(o.pos).sub(hero.pos); const h = Math.abs(_d.dot(n)), l = _d.length(); if (h > (o.r || 1) + 1.5 || gap(o, l) > L * 1.1 || (o.big ? _d.dot(_b) < Math.sqrt(Math.max(0, l * l - o.r * o.r)) * .96 : _d.dot(_b) < l * .96)) return; if (o.owner) { if (struck.has(o.owner)) return; struck.add(o.owner); } struck.add(o); const v = o.big ? 120 : 34 / Math.sqrt(o.mass || 1) + 8; G.launch(o, _b.x * v, 12, _b.z * v); if (o.type === 'car') G.explodeCar(o, .25); });
         }
         if (t > .12 && t - dt <= .12) { au.whoosh(); shake(.4); }
         g.children[0].material.uniforms.uA.value = t > .42 ? 1 - (t - .42) / .2 : 1; return t > .62;
@@ -210,7 +223,7 @@
       G.cast('hurl', () => {
         const g = conjure(9), p = palm(-1, new V3()), d = aimDir(p, new V3()); g.position.copy(p); g.quaternion.setFromUnitVectors(UP, d); au.sonic(); shake(.4); hero.vel.addScaledVector(d, -8);
         FX.ring(p, d, .5, 7, .35, .8, 0x38e8ff);
-        const e = shoot({ mesh: g, pos: p, dir: d, speed: 330, range: 330, radius: 2.5, pierce: true,
+        const e = shoot({ mesh: g, pos: p, dir: d, speed: 330, range: 330, radius: 2.5, pierce: true, push: 130,
           step(q) { blast(q, 2.6, d, 110, 22, true); }, hit(q) { blast(q, 6, d, 80, 45, true); FX.ring(q, d, 1, 18, .5, .9, 0x38e8ff); spark(q, 50, 55, rgb(), 1.2, .7); au.boom(.9, q); shake(.7); },
           anim(m, dt, q) { m.rotateY(dt * 14); for (let i = 0; i < 3; i++) FX.fire.emit(q.x - d.x * i * 2, q.y - d.y * i * 2, q.z - d.z * i * 2, 0, 0, 0, .35, .95, 1, 1.1, .35, -2, 0, 0, .7); } });
         const end = e.end; e.end = () => { end(); hero.conjuring = false; };
@@ -218,7 +231,7 @@
     },
     shards() { // a dozen homing splinters
       G.cast('raise', () => {
-        const seen = []; each(o => { if (o.state !== 'held' && !o.burnt) { _a.copy(o.pos).sub(hero.pos); const l = _a.length(); if (l < 130 && _a.dot(camF) > l * .5) seen.push([l - (o.type === 'car' ? 40 : 0), o]); } }); seen.sort((a, b) => a[0] - b[0]);
+        const seen = []; each(o => { if (o.state !== 'held' && !o.burnt && !o.immune) { _a.copy(o.pos).sub(hero.pos); const l = _a.length(); if (gap(o, l) < 130 && _a.dot(camF) > l * .5) seen.push([gap(o, l) - (o.type === 'foe' ? 90 : o.type === 'car' ? 40 : 0), o]); } }); seen.sort((a, b) => a[0] - b[0]);
         const aim = G.aimPoint(new V3()).clone();
         for (let i = 0; i < 12; i++) {
           const m = new THREE.Mesh(new THREE.OctahedronGeometry(.4), lightMat('#38e8ff')); m.scale.y = 3.4; scene.add(m);
@@ -226,7 +239,7 @@
           run({ update(dt, t) {
             if (t < wait) v.multiplyScalar(Math.exp(-3 * dt)); else { if (tgt) _a.copy(tgt.pos); else _a.copy(aim).add(jit); _a.sub(p).normalize().multiplyScalar(125); v.lerp(_a, 1 - Math.exp(-7 * dt)); }
             const n = Math.max(1, Math.ceil(v.length() * dt / 2)); let hit = false;
-            for (let k = 0; k < n && !hit; k++) { p.addScaledVector(v, dt / n); hit = p.y < ground(p.x, p.z) + .3 || W.cellAt(p) >= 0 || (tgt && p.distanceTo(tgt.pos) < (tgt.r || 1) + 1); }
+            for (let k = 0; k < n && !hit; k++) { p.addScaledVector(v, dt / n); hit = p.y < ground(p.x, p.z) + .3 || W.cellAt(p) >= 0 || !!(G.foes.length && G.foeAt(p, .6)) || (tgt && p.distanceTo(tgt.pos) < (tgt.r || 1) + 1); }
             m.position.copy(p); m.quaternion.setFromUnitVectors(UP, _b.copy(v).normalize()); FX.fire.emit(p.x, p.y, p.z, 0, 0, 0, .35, .95, 1, .6, .3, -1, 0, 0, .7);
             if (hit) { blast(p, 2, _b, 60, 24, true); FX.ring(p, _b, .3, 4, .25, .8, 0x38e8ff); spark(p, 10, 26, rgb(), .8); au.crunch(.4, p); shake(.18); return true; } return t > 4;
           }, end() { free(m); } });
@@ -240,7 +253,7 @@
       const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), lightMat('#38e8ff', .45)), wire = new THREE.LineSegments(new THREE.WireframeGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x9ff4ff, transparent: true, opacity: .6 })); m.add(wire); scene.add(m); au.ring();
       run({ dur: 6, slot: 2, update(dt, t) {
         const out = t > 5.6, R = out ? 9 + (t - 5.6) * 55 : 9 * sstep(0, .25, t) + .1; m.position.copy(hero.pos); m.scale.setScalar(R); m.rotation.y += dt * .4; const f = out ? 1 - (t - 5.6) / .4 : 1; m.material.uniforms.uA.value = .45 * f; wire.material.opacity = .6 * f;
-        each(q => { if (q.state === 'held') return; _a.copy(q.pos).sub(hero.pos); const l = _a.length(); if (l > R + (q.r || 0)) return; _a.multiplyScalar(1 / (l || 1)); const s = (out ? 40 : 20) / Math.sqrt(q.mass || 1) + 10; G.launch(q, _a.x * s, 10, _a.z * s); FX.ring(q.pos, _a, .3, 3.5, .3, .8, 0x38e8ff); });
+        each(q => { if (q.state === 'held') return; _a.copy(q.pos).sub(hero.pos); const l = _a.length(); if (l > R + (q.r || 0) || rest(q, out ? .5 : .35)) return; _a.multiplyScalar(1 / (l || 1)); const s = (out ? 60 : 20) / Math.sqrt(q.mass || 1) + 10; G.launch(q, _a.x * s, 10, _a.z * s); FX.ring(q.pos, _a, .3, 3.5, .3, .8, 0x38e8ff); });
         if (out && t - dt <= 5.6) { au.boom(.8); shake(.6); FX.ring(hero.pos, UP, 9, 34, .5, .9, 0x38e8ff); W.destroySphere(hero.pos, 9, null, 30); }
         return t > 6;
       }, end() { free(m); } });
@@ -254,10 +267,10 @@
       const m = orb(1.3, '#ffb02e', '#fff0c0'), p = palm(-1, new V3()).add(new V3(0, 1, 0)), v = G.ballistic(p, G.aimPoint(new V3()), 105, new V3()); scene.add(m); au.whoosh(); shake(.3);
       run({ update(dt, t) {
         const n = Math.max(1, Math.ceil(v.length() * dt / 2)); let hit = false;
-        for (let i = 0; i < n && !hit; i++) { v.y -= SB.C.GRAV * dt / n; p.addScaledVector(v, dt / n); hit = p.y < ground(p.x, p.z) + .5 || W.cellAt(p) >= 0; }
+        for (let i = 0; i < n && !hit; i++) { v.y -= SB.C.GRAV * dt / n; p.addScaledVector(v, dt / n); hit = p.y < ground(p.x, p.z) + .5 || W.cellAt(p) >= 0 || !!(G.foes.length && G.foeAt(p, 1.3)); }
         m.position.copy(p); m.rotation.x += dt * 9; for (let i = 0; i < 2; i++) FX.fire.emit(p.x, p.y, p.z, (rnd() - .5) * 5, (rnd() - .5) * 5, (rnd() - .5) * 5, 1, .6, .15, 2, .5, -2, 0, 0, .8);
         if (hit) { // burst, then six bomblets
-          FX.boom(p, 2.2); blast(p, 9, null, 60, 60, true); if (p.y < 6 && W.crater) W.crater(p.x, p.z, 6, 2.4, { scorch: .7 }); FX.ring(p, UP, 1, 30, .7, .9, 0xffb02e); au.boom(1.3, p); shake(1.2);
+          FX.boom(p, 2.2); blast(p, 9, null, 60, 60, true); bash(p, 6, v, 200); if (p.y < 6 && W.crater) W.crater(p.x, p.z, 6, 2.4, { scorch: .7 }); FX.ring(p, UP, 1, 30, .7, .9, 0xffb02e); au.boom(1.3, p); shake(1.2);
           for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + rnd() * .5, q = p.clone().add(new V3(Math.cos(a) * 13, 0, Math.sin(a) * 13)); run({ update: (d, s) => { if (s < .18 + k * .08) return false; q.y = Math.max(p.y - 2, ground(q.x, q.z) + 1); FX.boom(q, .9); blast(q, 4, null, 50, 26, true); au.boom(.5, q); return true; } }); }
           return true;
         } return t > 10;
@@ -266,18 +279,18 @@
   }
   function gravityWell() {
     G.cast('thrust', () => {
-      const c = G.aimPoint(new V3()); _a.copy(c).sub(hero.pos); if (_a.length() > 90) c.copy(hero.pos).addScaledVector(_a.normalize(), 90); c.y = Math.max(c.y + 7, ground(c.x, c.z) + 9);
+      const c = G.aimPoint(new V3()); _a.copy(c).sub(hero.pos); if (_a.length() > 90) c.copy(hero.pos).addScaledVector(_a.normalize(), 90); c.y = Math.max(c.y + (c.y > ground(c.x, c.z) + 30 && W.cellAt(c) < 0 ? 0 : 7), ground(c.x, c.z) + 9);
       const m = new THREE.Group(), core = new THREE.Mesh(new THREE.SphereGeometry(1.6, 24, 16), new THREE.MeshBasicMaterial({ color: 0x050208 })); m.add(core);
       for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(2.6 + i * .9, .12, 6, 48), glowMat(i % 2 ? 0xffe2a0 : 0xffb02e, .9)); r.rotation.set(rnd() * 3, rnd() * 3, 0); m.add(r); } m.position.copy(c); scene.add(m); au.rumble(.8, c); let chew = 0;
       run({ dur: 3.4, slot: 1, update(dt, t) {
         m.children.forEach((r, i) => { if (i) { r.rotation.x += dt * (3 + i); r.rotation.y += dt * (4 - i); } }); m.scale.setScalar(sstep(0, .4, t) * (1 + .08 * Math.sin(t * 20)));
-        each(q => { if (q.state === 'held') return; _a.copy(c).sub(q.pos); const l = _a.length(); if (l > 42) return;
+        each(q => { if (q.state === 'held') return; _a.copy(c).sub(q.pos); const l = _a.length(); if (l > 42) return; if (q.big) { if (gap(q, l) < 16 && !rest(q, .3)) { G.hitPoint.copy(c); G.launch(q, _a.x / l * 45, 0, _a.z / l * 45); } return; }
           if (q.state !== 'fly') G.launch(q, 0, 7, 0);
           _a.multiplyScalar(1 / (l || 1)); const pull = 95 * dt * (l > 5 ? 1 : .2); q.vel.addScaledVector(_a, pull); q.vel.y += SB.C.GRAV * dt; _b.crossVectors(_a, UP); q.vel.addScaledVector(_b, 26 * dt); q.vel.multiplyScalar(Math.exp(-(l < 9 ? 3 : .8) * dt)); });
         chew += dt; if (chew > .3) { chew = 0; const a = rnd() * TAU; _b.set(c.x + Math.cos(a) * 9, c.y + (rnd() - .5) * 10, c.z + Math.sin(a) * 9); W.destroySphere(_b, 2.5, _a.copy(c).sub(_b), 40); if (W.pushDebris) W.pushDebris(c, 20, -20); }
         for (let i = 0; i < 4; i++) { const a = rnd() * TAU, R = 8 + rnd() * 10; _b.set(Math.cos(a) * R, (rnd() - .5) * 10, Math.sin(a) * R); FX.fire.emit(c.x + _b.x, c.y + _b.y, c.z + _b.z, -_b.x * 2, -_b.y * 2, -_b.z * 2, 1, .65, .2, .8, .5, -1, 0, 0, .8); }
         shake(.15);
-        if (t > 3.4) { G.impulse(c, 48, 110, true); blast(c, 10, null, 80, 0); FX.boom(c, 2); FX.ring(c, UP, 2, 50, .8, 1, 0xffb02e); FX.ring(c, camF, 2, 36, .6, .9, 0xffe2a0); au.boom(1.4, c); shake(1.4); return true; } return false;
+        if (t > 3.4) { G.impulse(c, 48, 110, true); bash(c, 22, UP, 260); blast(c, 10, null, 80, 0); FX.boom(c, 2); FX.ring(c, UP, 2, 50, .8, 1, 0xffb02e); FX.ring(c, camF, 2, 36, .6, .9, 0xffe2a0); au.boom(1.4, c); shake(1.4); return true; } return false;
       }, end() { free(m); } });
     });
   }
@@ -301,10 +314,10 @@
       palm(-1, p); fl.position.copy(p); fl.scale.setScalar(.3 + Math.min(1, t / .3) + Math.sin(t * 60) * .1);
       if (t < .32) { spark(p, 3, 10, rgb(), .8, .25); return false; }
       if (!g.visible) { g.visible = true; au.sonic(); shake(.8); }
-      aimDir(p, d); let l = W.raycast ? W.raycast(p, d, 420) : -1; if (d.y < -.001) { const q = (ground(p.x + d.x * 20, p.z + d.z * 20) - p.y) / d.y; if (q > 0 && (l < 0 || q < l)) l = q; } if (l < 0) l = 420;
+      aimDir(p, d); let l = W.raycast ? W.raycast(p, d, 420) : -1; if (d.y < -.001) { const q = (ground(p.x + d.x * 20, p.z + d.z * 20) - p.y) / d.y; if (q > 0 && (l < 0 || q < l)) l = q; } if (l < 0) l = 420; if (G.foes.length) { const q = G.foeRay(p, d, l); if (q >= 0) l = q + 2; }
       const k = sstep(D, D - .2, t); e.copy(p).addScaledVector(d, l); g.position.copy(p); g.quaternion.setFromUnitVectors(UP, d); const w = (1 + Math.sin(t * 90) * .12) * k; g.scale.set(w, l, w); g.children[2].rotation.y += dt * 9;
       tick += dt; while (tick > .05) { tick -= .05; _a.copy(e).addScaledVector(d, 1.5); W.setCrunchBudget(1); blast(_a, 3.4, d, 85, 0);
-        each(q => { if (q.state === 'held') return; _b.copy(q.pos).sub(p); const s = clamp(_b.dot(d), 0, l + 2); _c.copy(p).addScaledVector(d, s); if (_c.distanceTo(q.pos) > (q.r || 1) + 1.6) return; const v = 40 / Math.sqrt(q.mass || 1) + 8; G.launch(q, d.x * v, 10, d.z * v); if (q.type === 'car') G.explodeCar(q); }); }
+        each(q => { if (q.state === 'held') return; _b.copy(q.pos).sub(p); const s = clamp(_b.dot(d), 0, l + 2); _c.copy(p).addScaledVector(d, s); if (_c.distanceTo(q.pos) > (q.r || 1) + 1.6) return; const v = 40 / Math.sqrt(q.mass || 1) + 8; G.hitPoint.copy(e); G.launch(q, d.x * v, 10, d.z * v); if (q.type === 'car') G.explodeCar(q); }); }
       burn += dt; if (burn > .3) { burn = 0; FX.boom(e, .3); G.impulse(e, 9, 20, true); if (e.y < 2 && W.crater) W.crater(e.x, e.z, 2.6, 1, { scorch: .9 }); au.boom(.35, e); }
       spark(e, 5, 34, [1, .3, .25], 1.3, .5); shake(.3); if (hero.mode !== 'ground') hero.vel.addScaledVector(d, -14 * dt); return t > D;
     }, end() { free(g); free(fl); } });
@@ -318,9 +331,9 @@
         const m = solid([[g, '#3a1a1c']]); m.add(new THREE.Mesh(new THREE.IcosahedronGeometry(size * 1.25, 1), lightMat('#ff3a2c', .7))); m.visible = false; scene.add(m); const p = end.clone().addScaledVector(d, -260);
         run({ update(dt, t) {
           if (t < wait) return false; m.visible = true; const v = 190, n = Math.max(1, Math.ceil(v * dt / 3)); let hit = false;
-          for (let k = 0; k < n && !hit; k++) { p.addScaledVector(d, v * dt / n); hit = p.y < ground(p.x, p.z) + size * .5 || W.cellAt(p) >= 0; }
+          for (let k = 0; k < n && !hit; k++) { p.addScaledVector(d, v * dt / n); hit = p.y < ground(p.x, p.z) + size * .5 || W.cellAt(p) >= 0 || !!(G.foes.length && G.foeAt(p, size)); }
           m.position.copy(p); m.rotation.x += dt * 5; m.rotation.z += dt * 3; for (let k = 0; k < 2; k++) FX.fire.emit(p.x + (rnd() - .5) * size, p.y + size, p.z + (rnd() - .5) * size, -d.x * 14, 14, -d.z * 14, 1, .35, .12, size * 1.7, .7, -1.5, 0, 0, .85);
-          if (hit) { const s = size / 1.6; FX.boom(p, .8 + s * .5); blast(p, 3 + size * 1.7, d, 80, 26 + size * 9, true); if (p.y < size + 3 && W.crater) W.crater(p.x, p.z, 2.5 + size * 1.3, .8 + size * .7, { scorch: .8 }); au.boom(.4 + s * .4, p); shake(.35 + s * .35); if (!i) FX.ring(p, UP, 2, 46, .8, 1, 0xff2a3c); return true; }
+          if (hit) { const s = size / 1.6; FX.boom(p, .8 + s * .5); blast(p, 3 + size * 1.7, d, 80, 26 + size * 9, true); bash(p, 3 + size, d, 50 + size * 35); if (p.y < size + 3 && W.crater) W.crater(p.x, p.z, 2.5 + size * 1.3, .8 + size * .7, { scorch: .8 }); au.boom(.4 + s * .4, p); shake(.35 + s * .35); if (!i) FX.ring(p, UP, 2, 46, .8, 1, 0xff2a3c); return true; }
           return t > 8;
         }, end() { free(m); } });
       }
@@ -331,7 +344,7 @@
       const m = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), lightMat('#ff2a3c', .8)); m.position.copy(hero.pos); scene.add(m); const c = hero.pos.clone(), done = new Set(); let last = 0; au.boom(1.4); shake(1.5); FX.ring(c, UP, 2, 40, .7, 1, 0xff2a3c); FX.ring(c, camF, 2, 30, .6, .8, 0xff8a95);
       run({ update(dt, t) {
         const R = 32 * (1 - (1 - Math.min(1, t / .6)) ** 2); m.scale.setScalar(R + .1); m.material.uniforms.uA.value = .8 * (1 - t / .6);
-        each(q => { if (done.has(q) || q.state === 'held') return; _a.copy(q.pos).sub(c); const l = _a.length(); if (l > R) return; done.add(q); _a.multiplyScalar(1 / (l || 1)); const v = 58 / Math.sqrt(q.mass || 1) + 14; G.launch(q, _a.x * v, 16, _a.z * v); if (q.type === 'car') G.explodeCar(q, .15); });
+        each(q => { if (done.has(q) || q.state === 'held') return; _a.copy(q.pos).sub(c); const l = _a.length(); if (gap(q, l) > R) return; if (q.owner) { if (done.has(q.owner)) return; done.add(q.owner); } done.add(q); _a.multiplyScalar(1 / (l || 1)); const v = q.big ? 230 : 58 / Math.sqrt(q.mass || 1) + 14; G.launch(q, _a.x * v, 16, _a.z * v); if (q.type === 'car') G.explodeCar(q, .15); });
         if (R - last > 3) { last = R; if (R < 20) W.destroySphere(c, R * .8, null, 60); if (W.pushDebris) W.pushDebris(c, R, 40); } return t > .6;
       }, end() { free(m); } });
     }, { wind: .3, hold: .35 });
@@ -349,7 +362,7 @@
           if (back) { d.copy(hero.pos).sub(p); if (d.length() < 3.5) { au.crunch(.5, p); shake(.2); return true; } d.normalize(); }
           p.addScaledVector(d, v * dt / n); dist += v * dt / n; const g = ground(p.x, p.z) + 1.6; if (p.y < g && !back) { p.y = g; d.y = Math.max(0, d.y); d.normalize(); }
           if (i % 2 === 0) { const c = blast(p, 3, d, 85, 0); if (c) shake(.3); }
-          each(q => { if (q.state === 'held' || done.has(q) || q.pos.distanceTo(p) > (q.r || 1) + 2.4) return; done.add(q); const s = 40 / Math.sqrt(q.mass || 1) + 10; G.launch(q, d.x * s, 14, d.z * s); if (q.type === 'car') G.explodeCar(q, .08); au.crunch(.6, p); });
+          each(q => { if (q.state === 'held' || done.has(q) || q.pos.distanceTo(p) > (q.r || 1) + 2.4) return; if (q.owner) { if (done.has(q.owner)) return; done.add(q.owner); } done.add(q); G.hitPoint.copy(p); const s = q.big ? 125 * hero.buff : 40 / Math.sqrt(q.mass || 1) + 10; G.launch(q, d.x * s, 14, d.z * s); if (q.type === 'car') G.explodeCar(q, .08); au.crunch(.6, p); });
           if (!back && dist > 135) { back = true; done.clear(); }
         }
         spin -= dt * 24; hold.position.copy(p); _q.setFromUnitVectors(Z, side); hold.quaternion.copy(_q); hold.rotateZ(spin); FX.fire.emit(p.x, p.y, p.z, 0, 0, 0, .5, 1, .65, 1, .25, -1, 0, 0, .5); return t > 9;
@@ -363,7 +376,7 @@
       tick += dt; const push = hero.mode === 'ground' ? 26 : 12; _a.set(camF.x, 0, camF.z).normalize(); hero.vel.x = lerp(hero.vel.x, _a.x * push, 1 - Math.exp(-8 * dt)); hero.vel.z = lerp(hero.vel.z, _a.z * push, 1 - Math.exp(-8 * dt));
       if (tick > .09) { tick = 0; const y = hero.pos.y + .4;
         for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + t * 5; _b.set(hero.pos.x + Math.cos(a) * R * .75, y + 1.2, hero.pos.z + Math.sin(a) * R * .75); _c.set(-Math.sin(a), .2, Math.cos(a)); if (W.destroySphere(_b, 1.6, _c, 70)) shake(.35); }
-        each(q => { if (q.state === 'held') return; _b.copy(q.pos).sub(hero.pos); if (Math.abs(_b.y) > 5 || Math.hypot(_b.x, _b.z) > R + (q.r || 1)) return; _b.y = 0; _b.normalize(); const s = 44 / Math.sqrt(q.mass || 1) + 10; G.launch(q, (_b.x - _b.z * .6) * s, 15, (_b.z + _b.x * .6) * s); if (q.type === 'car') G.explodeCar(q, .2); });
+        each(q => { if (q.state === 'held') return; _b.copy(q.pos).sub(hero.pos); if (Math.abs(_b.y) > 5 + (q.big ? q.r : 0) || Math.hypot(_b.x, _b.z) > R + (q.r || 1)) return; _b.y = 0; _b.normalize(); const s = 44 / Math.sqrt(q.mass || 1) + 10; G.launch(q, (_b.x - _b.z * .6) * s, 15, (_b.z + _b.x * .6) * s); if (q.type === 'car') G.explodeCar(q, .2); });
         if (W.hitFurniture) W.hitFurniture(hero.pos, R, 0, 0); FX.ring(_b.set(hero.pos.x, y, hero.pos.z), UP, R * .7, R * 1.1, .2, .6, hero.accHex); if (hero.mode === 'ground' && rnd() < .4) FX.puff(hero.pos.x, y - 1, hero.pos.z, .35); if (rnd() < .4) au.whoosh(); }
       return t > D || hero.spinT <= 0;
     }, end() { hero.spinT = 0; } });
@@ -399,6 +412,8 @@
   }
   G.abilities = {
     SETS, FORMS, use, clear, equip, effects,
+    // protective bubbles (Bastion, Dome): radius in metres while one is up, else 0
+    guard() { const id = hero.D.id; if (id !== 'warden' && id !== 'prism') return 0; for (const e of effects) if (e.slot === 2 && e.t > .15) return id === 'prism' ? 9 : 4; return 0; },
     key(code) { const i = code === 'KeyG' ? 0 : code === 'KeyV' ? 1 : code === 'KeyT' ? 2 : -1; if (i < 0) return false; use(i); return true; },
     update(dt) {
       for (const k in cds) if (cds[k] > 0) cds[k] -= dt;
