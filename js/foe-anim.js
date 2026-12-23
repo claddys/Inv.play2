@@ -49,7 +49,7 @@
   const SWING = [
     [[-.40, .10, .62], [-.30, .20, .75], [.02, .13, .2], [.32, .10, -.22], [.37, .012, -.16]],
     [[-.62, .17, .95], [-.60, .52, 1.45], [-.02, .47, .75], [.46, .30, -.05], [.34, .015, -.12]],
-    [[-.80, .24, 1.1], [-.74, .66, 1.7], [.02, .62, .9], [.62, .42, .05], [.38, .02, .05]],
+    [[-.80, .24, 1.1], [-.74, .54, 1.6], [.0, .40, .9], [.58, .36, .05], [.38, .02, .05]],
   ];
   const _sw = new Float32Array(15);
   function cat(o, t) { // Catmull-Rom through the five keys
@@ -57,11 +57,12 @@
     const a = _sw[i0 * 3 + o], b = _sw[n * 3 + o], c = _sw[n * 3 + 3 + o], d = _sw[i3 * 3 + o];
     return b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
   }
+  // (at full sprint the contact is kept longer than the stride says: a leg that sweeps back within one frame only flickers)
   // ph phase, r walk→run, k sprint, L distance covered per full cycle (2 steps, unit body), D proportions, o {brute, arms}
   function gait(b, ph, r, k, L, D, brute, arms) {
     b.fill(0);
     for (let i = 0; i < 15; i++) { const n = i % 3, j = (i - n) / 3; _sw[i] = lerp(lerp(SWING[0][j][n], SWING[1][j][n], r), SWING[2][j][n], k); }
-    const zf = _sw[12], zb = _sw[0], S = zf - zb, duty = clamp(S / L, .06, .64), w = .015 + .012 * (1 - r) + brute * .05;
+    const zf = _sw[12], zb = _sw[0], S = zf - zb, duty = clamp(S / L, .06 + k * .2, .64), w = .015 + .012 * (1 - r) + brute * .05;
     const drop = lerp(.035, .1, r) + k * .05 + brute * .02, u0 = ph / TAU, bob = lerp(.016, .05, r) * (1 - .4 * k);
     const hY = -drop - bob * cos(2 * TAU * (u0 - duty * .5)), rx = lerp(.03, .1, r) + k * .14;
     for (let s = 1; s >= -1; s -= 2) {
@@ -157,7 +158,7 @@
     lieBack: make(b => { set(b, 0, -PI / 2, .06); hpos(b, 0, -.88, -.42); set(b, 1, .03); set(b, 2, -.03, .05); set(b, 4, -.05, .5); arm(b, 1, .1, 1.15, .2, -.35, .1); arm(b, -1, .06, .62, -.3, -.2, .1); leg(b, 1, -.52, .16, -.2, .95, .35); leg(b, -1, .02, .2, -.35, .06, .45); }),
     lieFront: make(b => { set(b, 0, PI / 2, -.05); hpos(b, 0, -.88, .42); set(b, 1, -.06); set(b, 2, -.05); set(b, 3, -.1, .35); set(b, 4, -.1, .75); arm(b, 1, -2.35, .5, .6, -.95, 0); arm(b, -1, .05, .45, .4, -.25, 0); leg(b, 1, .02, .16, -.3, .08, 1.15); leg(b, -1, -.32, .4, -.5, .75, .9); }),
     slump: make(b => { set(b, 0, .1); hpos(b, 0, -.5, -.02); set(b, 1, .3); set(b, 2, .15); set(b, 3, .25); set(b, 4, .35, .15); arm(b, 1, -.12, .12, .2, -.12, .1); arm(b, -1, -.05, .16, .2, -.18, .1); leg(b, 1, -.2, .1, -.1, 1.72, .95); leg(b, -1, -.08, .1, -.1, 1.62, .95); }),
-    sitUp: make(b => { set(b, 0, -.75, .1); hpos(b, .02, -.82, -.38); set(b, 1, .45); set(b, 2, .2, -.15); set(b, 4, .1, .1); arm(b, -1, .75, .35, -.3, -.12, -.6); arm(b, 1, -.75, .15, .3, -.6, 0); leg(b, 1, -1.05, .12, 0, 1.75, .25); leg(b, -1, -.45, .3, 0, 1.2, .3); }),
+    sitUp: make(b => { set(b, 0, -.75, .1); hpos(b, .02, -.82, -.38); set(b, 1, .45); set(b, 2, .2, -.15); set(b, 4, .1, .1); arm(b, -1, .75, .35, -.3, -.12, -.6); arm(b, 1, -.75, .15, .3, -.6, 0); leg(b, 1, -1.5, .14, 0, 1.4, .1); leg(b, -1, -.8, .3, .7, .8, .1); }),
     pushUp: make(b => { set(b, 0, 1.12); hpos(b, 0, -.62, .3); set(b, 1, -.12); set(b, 2, .05); set(b, 3, -.25); set(b, 4, -.35); arm(b, 1, -1.35, .2, .3, -.35, -1.0); arm(b, -1, -1.35, .2, .3, -.3, -1.0); leg(b, 1, -1.05, .1, 0, 1.75, .3); leg(b, -1, -.35, .1, 0, 1.0, .8); }),
     kneel: make(b => { set(b, 0, .12); hpos(b, 0, -.46, 0); set(b, 1, .38); set(b, 2, .1); set(b, 4, -.2); leg(b, -1, .02, .1, 0, 1.6, .95); arm(b, 1, -.62, .1, .35, -.75, .1); arm(b, -1, -.15, .22, .2, -.35, .1); plant(b, 1, .15, .3); }),
     crouch: make(b => { set(b, 0, .12); hpos(b, 0, -.34, -.06); set(b, 1, .32); set(b, 2, .12); set(b, 4, -.32); arm(b, 1, -.1, .45, .1, -.55, 0); arm(b, -1, -.1, .45, .1, -.55, 0); plant(b, 1, .2, .14, .25); plant(b, -1, .2, -.1, .3); }),
@@ -198,9 +199,11 @@
     blast: { keys: [null, AIRUP, BACKB, BLASTL, BLASTL], dur: [.26, .34, .2, .35], ease: [3, 1, 3, 0], fly: .6, tail: 1 },
   };
   const FALLEN = { front: { keys: [null, lieFront, lieFront], dur: [.2, .3], ease: [3, 0] }, back: { keys: [null, lieBack, lieBack], dur: [.2, .3], ease: [3, 0] } };
+  // rolling from sitting onto one knee: folded low, a hand on the ground
+  const SQUAT = make(b => { set(b, 0, -.1, .15, .1); hpos(b, .03, -.72, -.15); set(b, 1, .5); set(b, 2, .15, -.1); set(b, 4, -.1, .05); arm(b, -1, .45, .5, -.2, -.15, -.5); arm(b, 1, -.75, .15, .3, -.8, 0); leg(b, 1, -1.75, .15, 0, 2.05, -.2); leg(b, -1, -.8, .3, 1.2, 2.1, .5); });
   const GETUP = {
     front: { keys: [null, lieFront, pushUp, kneel, STAND], dur: [.12, .34, .36, .42], ease: [0, 0, 0, 0] },
-    back: { keys: [null, lieBack, sitUp, kneel, STAND], dur: [.12, .36, .4, .42], ease: [0, 0, 0, 0] },
+    back: { keys: [null, lieBack, sitUp, SQUAT, kneel, STAND], dur: [.12, .34, .24, .22, .4], ease: [0, 0, 0, 0, 0] },
   };
   A.anim.CLIPS = { DIE, GETUP, FALLEN };
   const TUCK = make(b => { hpos(b, 0, .02, 0); set(b, 0, .12); set(b, 1, .25); set(b, 4, -.2); both(arm, b, -.5, .8, .2, -.7, 0); leg(b, 1, -1.25, .15, 0, 1.45, .3); leg(b, -1, -.55, .15, 0, 1.25, .5); });
@@ -270,7 +273,7 @@
   function enter(s, p) { // mode changed: remember the pose on screen and fade away from it
     const was = p.mode, F = p.F, first = was === '';
     p.SN.set(F); p.SN[0] = wrapA(F[0]); p.SN[1] = wrapA(F[1]); p.SN[2] = wrapA(F[2]);
-    if (p.rig.setField && (s.mode === 'die') !== (was === 'die')) p.rig.setField(s.mode !== 'die'); // the energy shield goes out with its bearer
+    if ((s.mode === 'die') !== (was === 'die')) { if (p.rig.setField) p.rig.setField(s.mode !== 'die'); if (p.rig.setGlow) p.rig.setGlow(1); } // the energy shield goes out with its bearer
     p.mode = s.mode; p.t = 0; p.xf = first ? 1 : 0; p.xd = s.mode === 'fly' ? .1 : s.mode === 'aim' ? .16 : .22;
     if (s.mode === 'die' || s.mode === 'getup') {
       const down = was === 'fly' || Math.abs(p.SN[0]) > 1;
@@ -301,7 +304,7 @@
     dt = Math.min(p.acc, .1); p.acc = 0;
     const F = p.F, X = p.X, D = p.D, T = p.T += dt, near = d2 < 3600;
     p.t += dt; weaponOf(rig, p);
-    const ex = r => 1 - Math.exp(-r * dt), m = p.mode, sp = Math.abs(s.speed), shield = rig.kind === 'shield' || (typeof rig.weapon === 'string' && rig.weapon === 'shield');
+    const ex = r => 1 - Math.exp(-r * dt), m = p.mode, sp = Math.abs(s.speed), shield = rig.weapon === 'shield' || (rig.kind === 'shield' && rig.weapon === undefined);
 
     /* ---- base pose ---- */
     const moving = (m === 'walk' || m === 'run' || m === 'aim') && sp > .25;
@@ -314,6 +317,7 @@
       clip(p.clip, p.t, p.SN, X); contact = m !== 'deploy' && !(p.clip.fly && p.t < p.clip.fly);
       if (m === 'getup' || m === 'deploy') hold = sstep(p.len - .5, p.len, p.t);
       if (m === 'deploy') { contact = p.t < .15 || p.t > .56; hold = .6 + .4 * hold; }
+      if (m === 'die' && rig.setGlow) rig.setGlow(1 - sstep(p.len * .25, p.len * .95, p.t)); // eyes and gun lights go out
       if (m === 'die' && p.t < p.len) X[12] += sin(p.t * 20) * .05 * (1 - p.t / p.len);
       p.xf = 1; F.set(X);
     } else if (m === 'fly') {
@@ -401,7 +405,7 @@
       _o.copy(p.w.position).applyQuaternion(rig.handR.quaternion).add(rig.handR.position).applyQuaternion(_wq); _t.sub(_o);
       ik2(rig.shoulderR, rig.elbowR, rig.wristR, _t, 1, p.hw); rig.shoulderR.updateMatrixWorld(true);
       worldQ(rig.elbowR, _hq).invert(); _wq.premultiply(_hq); rig.wristR.quaternion.slerp(_wq, p.hw); rig.wristR.updateMatrixWorld(true);
-      p.l2 += clamp((p.two && !shield ? 1 : rl > 0 ? 1 : 0) * p.hw - p.l2, -dt * 7, dt * 7);
+      p.l2 += clamp((shield ? 0 : p.two || rl > 0 ? 1 : 0) * p.hw - p.l2, -dt * 7, dt * 7);
       if (p.l2 > .02) { // left hand: on the fore grip, or down to the belt and back while reloading
         const q = rl > 0 ? sstep(.06, .26, rl) * (1 - sstep(.7, .92, rl)) : 0, up = sstep(.4, .7, rl);
         if (p.two) _t.setFromMatrixPosition(p.g2.matrixWorld); else _t.setFromMatrixPosition(p.w.matrixWorld);
@@ -414,7 +418,7 @@
       rig.elbowL.quaternion.slerp(_wq.premultiply(_hq), p.sh);
     }
     // on the ground the weapon lies flat beside the hand
-    const flat = p.fl = (p.fl || 0) + clamp((p.w && (m === 'die' || m === 'getup') ? sstep(.7, 1.35, Math.abs(S[0])) * (1 - p.hw) : 0) - (p.fl || 0), -dt * 6, dt * 6);
+    const flat = p.fl = (p.fl || 0) + clamp((p.w && (m === 'die' || m === 'getup') ? (1 - p.hw) : 0) - (p.fl || 0), -dt * 6, dt * 6);
     if (p.w && flat > .02) {
       _wq.setFromEuler(_e.set(0, S[0] > 0 ? .5 : -.7, PI / 2)).premultiply(rig.root.quaternion);
       _hq.copy(rig.handR.quaternion).multiply(p.w.quaternion).invert(); _wq.multiply(_hq);

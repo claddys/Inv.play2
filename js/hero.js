@@ -341,7 +341,7 @@
   const gaitPose = (b, ph, r, spk, P, L) => AK.gait(b, ph, r, spk, L, R.D, P.brute ? 1 : 0, true);
 
   /* =================== actions (punches, throws, grabs, stomp) =================== */
-  const EASE = [k => k * k * (3 - 2 * k), k => k * k, k => k, k => 1 - (1 - k) * (1 - k)];
+  const EASE = AK.EASE;
   function newAct(kind, keys, dur, ease, mask, impIdx) {
     let tot = 0, imp = 1e9;
     for (let i = 0; i < dur.length; i++) { if (i === impIdx) imp = tot; tot += dur[i]; }
@@ -355,7 +355,7 @@
     if (i >= a.dur.length) { out.set(a.keys[a.keys.length - 1]); return; }
     const k = clamp(t / a.dur[i], 0, 1), p = a.keys[i], q = a.keys[i + 1];
     if (i !== a.strike) { mix(out, p, q, EASE[a.ease[i]](k)); return; }
-    const kl = EASE[3](Math.min(1, k * 1.2)), kc = EASE[0](Math.min(1, k * 1.1)), ka = k * k;
+    const kl = EASE[3](Math.min(1, k * 1.2)), kc = EASE[0](Math.min(1, k * 1.1)), ka = k * (.4 + .6 * k);
     for (let c = 0; c < NC; c++) { const w = c < 6 || c >= 33 ? kl : c < 15 ? kc : ka; out[c] = p[c] + (q[c] - p[c]) * w; }
   }
   function tickAct(dt, play) {
@@ -621,8 +621,9 @@
     const q = kind === 'hit' ? .6 + .5 * k : 1.3;
     H.rpv += ld.z * 6.5 * q; H.rrv -= ld.x * 6 * q; H.rtv += (Math.abs(ld.x) > .3 ? ld.x : rnd() - .5) * 5 * q;
     camKick = Math.max(camKick, .35 * q); H.hitStop = Math.max(H.hitStop, kind === 'hit' ? .025 : .06);
-    if (kind === 'hit') { if (H.mode === 'ground') { H.vel.x += _v3.x * 2.5 * k; H.vel.z += _v3.z * 2.5 * k; } else if (H.vel.lengthSq() < 900) H.vel.addScaledVector(_v3, 4 * k); return; }
+    if (kind === 'hit') { H.kbT = Math.max(H.kbT || 0, .18); if (H.mode === 'ground') { H.vel.x += _v3.x * 2.5 * k; H.vel.z += _v3.z * 2.5 * k; } else if (H.vel.lengthSq() < 900) H.vel.addScaledVector(_v3, 4 * k); return; }
     const back = ld.z <= .15;
+    H.kbT = .5;
     if (kind === 'heavy') {
       if (H.mode === 'ground') { H.vel.x += _v3.x * 9 * k; H.vel.z += _v3.z * 9 * k; if (k > .6) for (let i = 0; i < 3; i++) FX.puff(H.pos.x, H.pos.y + R.footY + .2, H.pos.z, .5); }
       else H.vel.addScaledVector(_v3, 14 * k);
@@ -1160,7 +1161,8 @@
     }
 
     // additive layers: landing crouch, flinch springs, head aim
-    if (!air || H.launchT > 0) addS(F, CROUCH, H.landK * (1 - Wt.hard) * (1 - Wt.stag * .6));
+    { const c = !air || H.launchT > 0 ? H.landK : 0; H.crK = snap ? c : lerp(H.crK || 0, c, ex(c > H.crK ? 32 : 16, adt)); } // the knees take a few frames to give and to stretch again
+    addS(F, CROUCH, H.crK * (1 - Wt.hard) * (1 - Wt.stag * .6));
     H.landK *= Math.exp(-(H.launchT > 0 ? 0 : 5) * adt);
     H.flv += (-70 * H.fl - 9 * H.flv) * adt; H.fl += H.flv * adt;
     H.fl = clamp(H.fl, -.6, .6);
@@ -1195,8 +1197,9 @@
     else if (H.wallT > 0 && !H.act && (H.wallAir ? air && camFF.x * H.wallX + camFF.z * H.wallZ > .3 : !air && hs < 2)) { faceT = Math.atan2(H.wallX, H.wallZ); fr = 12; }
     else if (H.act && H.act.yaw != null) { faceT = H.act.yaw; fr = 24; }
     else if (H.held && air) faceT = camYaw;
-    else if (!air) { if (hs > .8 && H.hardT <= .35) faceT = Math.atan2(vel.x, vel.z); fr = 14; }
+    else if (!air) { if (hs > .8 && H.hardT <= .35 && !(H.kbT > 0)) faceT = Math.atan2(vel.x, vel.z); fr = 14; }
     else faceT = camYaw;
+    if (H.kbT > 0) H.kbT -= adt;   // pushed by a blow: keep facing the same way
     H.face = wrapA(H.face + wrapA(faceT - H.face) * (snap ? 1 : ex(fr, adt)));
     // lean
     if (air) {
