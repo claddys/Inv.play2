@@ -1164,7 +1164,7 @@
   /* =================== input =================== */
   let locked = false, noLock = false, mouseNX = 0, mouseNY = 0, mouseIn = false;
   const lastTap = {};
-  const isTouch = G.isTouch = () => SB.settings.touch === 'on' || (SB.settings.touch === 'auto' && matchMedia('(pointer: coarse)').matches);
+  const isTouch = G.isTouch = () => SB.isTouch(); // core.js: setting + last input used
   const canvas = renderer.domElement;
   addEventListener('keydown', e => {
     if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code) && live()) e.preventDefault();
