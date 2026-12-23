@@ -24,7 +24,7 @@
     coreHp: 3000, coreStep: 350,     // the core of each remaining ship grows a little tougher as others fall
     hullShare: .3,                   // damage to a hull that reaches its core
     guardShare: .22,                 // damage a core takes while shield carriers protect it
-    battleshipHp: 2600, fighterHp: 150, motherHp: 9500,
+    battleshipHp: 2600, fighterHp: 150, motherHp: 11000,
     // warriors: hp, armor, range (m), cooldown (s), shots per burst, projectile, run speed
     kinds: {
       rifle: { hp: 50, armor: 5, range: 38, cd: 2.2, shots: 3, gap: .16, aim: .5, shot: 'bolt', run: 8, pts: 100 },
@@ -268,7 +268,7 @@
     if (!rig) rig = make('buildWarrior', FB.warrior, kind);
     const w = { type: 'foe', kind, K, rig, s: newAnim(), pos: new V3(), vel: new V3(), r: .95, hy: -rig.footY, mass: .9, state: 'walk', hp: K.hp, yaw, site, st: 'patrol', t: 0, think: rnd() * .4, tx: x, tz: z, spd: 0, move: 0, cd: 1 + rnd() * K.cd, meleeCd: 1, dashCd: 2 + rnd() * T.dashCd, coverCd: 3 + rnd() * 4,
       alert: 0, los: false, shotsLeft: 0, shotT: 0, avoid: 0, avoidT: 0, flash: 0, dead: false, side: rnd() < .5 ? 1 : -1, n: warriors.length, aimYaw: 0, aimPitch: 0, onHit: hitWarrior };
-    w.pos.set(x, y + w.hy, z); rig.root.visible = true; rig.root.position.copy(w.pos); rig.root.rotation.set(0, yaw, 0); if (rig.setFlash) rig.setFlash(0);
+    w.pos.set(x, y + w.hy, z); rig.root.visible = true; rig.root.position.copy(w.pos); rig.root.rotation.set(0, yaw, 0); if (rig.setFlash) rig.setFlash(0); if (rig.setGlow) rig.setGlow(1); if (rig.setField) rig.setField(true);
     if (how === 'drop') { w.st = 'fly'; w.state = 'fly'; w.vel.set(0, -12, 0); w.drop = true; }
     else if (how === 'ramp') { w.st = 'deploy'; w.t = 0; const a = yaw + (rnd() - .5) * 1.5, r = 12 + rnd() * 12; w.tx = x + Math.sin(a) * r; w.tz = z + Math.cos(a) * r; }
     root.add(rig.root); warriors.push(w); G.foes.push(w); return w;
@@ -291,7 +291,7 @@
     if (w.hp <= 0) killWarrior(w, vx, vz);
   }
   function killWarrior(w, vx, vz) {
-    if (w.dead) return; w.dead = true; w.state = 'held'; w.shotsLeft = 0;
+    if (w.dead) return; w.dead = true; w.state = 'held'; w.shotsLeft = 0; w.glow = 1; if (w.rig.setField) w.rig.setField(false);
     w.s.dieKind = w.st === 'fly' ? 'blast' : vx * Math.sin(w.yaw) + vz * Math.cos(w.yaw) > 0 ? 'front' : 'back';
     if (w.st !== 'fly') { w.st = 'die'; w.t = 0; }
     spark(w.pos, 8, 12, .5);
@@ -421,6 +421,7 @@
       s.aimYaw = w.aimYaw; s.aimPitch = w.aimPitch;
       const r = rig.root; r.position.copy(w.pos); r.rotation.y = w.yaw;
       if (w.flash > 0) { w.flash = Math.max(0, w.flash - dt * 5); if (rig.setFlash) rig.setFlash(w.flash); }
+      if (w.dead && w.glow > 0 && rig.setGlow) { w.glow = Math.max(0, w.glow - dt * 1.4); rig.setGlow(w.glow); }
       r.visible = dh < 620; w.lag = (w.lag || 0) + dt;
       if (!far || (time * 60 + w.n | 0) % 4 === 0) { animate(rig, s, Math.min(.1, w.lag)); w.lag = 0; }
     }
@@ -624,7 +625,7 @@
       // the beam: thin while charging, wide just before a launch
       const ch = clamp(1 - s.charge / T.charge, 0, 1), hot = s.charge < 6 ? 1 + Math.sin(time * 18) * .3 : .4 + ch * .3, on = s.state === 'landed' || s.dying > 0;
       s.beam.visible = s.beamC.visible = on;
-      if (on) { const h = 520; s.beam.position.set(s.corePos.x, s.beamY, s.corePos.z); s.beamC.position.copy(s.beam.position); const w = 1.1 + ch * 1.6 + (s.charge < 6 ? 1.2 : 0); s.beam.scale.set(w, h, w); s.beamC.scale.set(w * .35, h, w * .35); s.beam.material.opacity = .32 * hot; s.beamC.material.opacity = .5 * hot; }
+      if (on) { const h = 520, own = !!ARMY.buildCore, soon = clamp((14 - s.charge) / 10, 0, 1) * (s.charge < 14 ? 1 : 0); s.beam.position.set(s.corePos.x, s.beamY, s.corePos.z); s.beamC.position.copy(s.beam.position); const w = 1.1 + ch * 1.6 + (s.charge < 6 ? 1.2 : 0); s.beam.scale.set(w, h, w); s.beamC.scale.set(w * .35, h, w * .35); s.beam.material.opacity = .32 * hot * (own ? soon : 1); s.beamC.material.opacity = .5 * hot * (own ? soon : 1); }
       if (s.state === 'dying') { dieSite(s, dt); continue; }
       const d = hero.pos.distanceTo(s.pos); if (d < nd) { nd = d; near = s; }
       if (!running()) continue;
@@ -674,7 +675,7 @@
 
   /* =================== mothership =================== */
   function buildMother() {
-    const ship = make('buildShip', FB.ship, 'mothership'), core = make('buildCore', FB.core), R = Math.max(ship.size.x, ship.size.z) * .5 * 1.17, y1 = R + 13;
+    const ship = make('buildShip', FB.ship, 'mothership'), core = make('buildCore', FB.core, 1.6), R = Math.max(125, Math.max(ship.size.x, ship.size.z) * .5 * 1.17), y1 = R + 12;
     M = { ship, core, R, y1, y: 900, pos: new V3(STATION[0], 900, STATION[1]), hp: T.motherHp, max: T.motherHp, state: 'arrive', t: 0, flash: 0, coreFlash: 0, vols: [], coreVols: [], lanceT: 6, lance: null, pulse: 0, next: .68, wave: 0, tellT: 0,
       line: new THREE.Mesh(beamGeo, glowMat(0xff6adf, 0)), ray: new THREE.Mesh(beamGeo, glowMat(0xc77bff, 0)), rayC: new THREE.Mesh(beamGeo, glowMat(0xffffff, 0)) };
     if (ship.coreAt) ship.coreAt.add(core.root); else { ship.root.add(core.root); core.root.position.set(0, -ship.footY - 16, 0); }
@@ -719,7 +720,7 @@
     else if (M.state === 'dying') {
       M.pop -= dt; M.y -= (2 + M.t * M.t * .9) * dt; M.coreFlash = 1;
       if (M.pop <= 0) { M.pop = .13; const a = rnd() * TAU, r = rnd() * 85; _a.set(M.pos.x + Math.cos(a) * r, M.y - 8 + rnd() * 16, M.pos.z + Math.sin(a) * r); blast(_a, 1 + rnd() * 1.4, 0, 0); debris(_a, 3, 26); }
-      if (M.t > 6.2 || M.y < 42) {
+      if (M.t > 6.2 || M.y < 52) {
         M.state = 'gone'; const p = M.pos; H.white = 1;
         for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; _a.set(p.x + Math.cos(a) * 45, M.y, p.z + Math.sin(a) * 45); blast(_a, 3, 0, 0); debris(_a, 26, 60); }
         blast(_a.copy(p), 5, 0, 0); _a.set(p.x, 3, p.z); blast(_a, 3, 0, 0, 24); G.muted = true; G.impulse(_a, 110, 60, true); G.muted = false;
@@ -830,10 +831,16 @@
   }
 
   /* =================== phases =================== */
+  let warm = false;
+  function warmUp() { // first run only: build the shared geometry and one warrior of each kind, compile their shaders before the battle
+    if (warm) return; warm = true;
+    try { if (ARMY.preload) ARMY.preload(); if (ARMY.preloadShips) ARMY.preloadShips(); for (const k in rigs) { const g = make('buildWarrior', FB.warrior, k); root.add(g.root); rigs[k].push(g); } SB.renderer.compile(scene, camera); } catch (e) { console.error('[invasion] warm-up', e); }
+    for (const k in rigs) for (const g of rigs[k]) root.remove(g.root);
+  }
   I.start = () => {
     I.stop(); scene.add(root); time = 0; I.t = 0; I.state = 'arrival'; I.city = 100; I.ko = I.kos = I.killed = I.bships = 0; I.maxHp = I.hp = calcHp(); lastHurt = -9; safe = 0; tokens = 0; shellT = T.shell[1]; towerLoss = 0; over = 0; landed = false; alarmT = 0; cap = small() ? T.capLow : T.cap;
     tally = { warriors: 0, fighters: 0, battleships: 0, ships: 0, intercepted: 0, taken: 0, towers: 0, mother: 0 }; prof.stats.invasions = (prof.stats.invasions || 0) + 1;
-    buildMother(); buildSites(); updateMother(0);
+    warmUp(); buildMother(); buildSites(); updateMother(0);
     sites.forEach((s, i) => { s.launch = 3.6 + i * .3; s.dur = 7.2; });
     I.cine = { t: 0 }; race.state = 'count';   // controls locked during the arrival
     hero.pos.copy(W.map.spawn); G.look(Math.atan2(-(STATION[0] - hero.pos.x), -(STATION[1] - hero.pos.z)), .05);
@@ -971,8 +978,8 @@
       let k = 0; const hide = I.cine || over;
       const add = (p, y, icon, cls, frac, always) => {
         if (k >= marks.length) return; const m = marks[k++], d = hero.pos.distanceTo(p); _a.set(p.x, y, p.z).project(camera);
-        const behind = _a.z > 1; let x = _a.x, v = _a.y; if (behind) { x = -x; v = -v; } const t = G.isTouch(), lx = .9, hi = t ? .6 : .72, lo = t ? -.25 : -.7, on = !behind && Math.abs(x) < lx && v < hi && v > lo;
-        if (!on) { if (!always) { k--; return; } const s = Math.max(Math.abs(x) / lx, v > 0 ? v / hi : v / lo, 1e-3); x /= s; v /= s; }
+        const behind = _a.z > 1; let x = _a.x, v = _a.y; if (behind) { x = -x; v = -v; } const t = G.isTouch(), lx = .9, hi = t ? .5 : .6, lo = t ? -.25 : -.66, on = !behind && Math.abs(x) < lx && v < hi && v > lo;
+        if (!on) { if (!always) { k--; return; } const s = Math.max(Math.abs(x) / lx, v > 0 ? v / hi : v / lo, 1e-3); x /= s; v /= s; const c = innerWidth < 900 ? .3 : .38; if (Math.abs(x) > .55 && v > c) v = c; } // stay clear of the health column and the minimap
         put(m.d, 'cls', 'iv-m ' + cls + (on ? '' : ' edge')); put(m.d, 'transform', `translate(${((x + 1) / 2 * innerWidth).toFixed(0)}px,${((1 - v) / 2 * innerHeight).toFixed(0)}px)`); put(m.ar, 'transform', on ? 'rotate(180deg)' : `rotate(${(Math.atan2(x, v) * 180 / PI).toFixed(0)}deg)`);
         put(m.ic, 'html', icon); put(m.tx, 'text', d < 10 ? '' : Math.round(d) + ' m'); put(m.bar, 'display', frac == null ? 'none' : ''); if (frac != null) put(m.fill, 'width', (clamp(frac, 0, 1) * 100).toFixed(0) + '%');
       };
