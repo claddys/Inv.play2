@@ -243,14 +243,13 @@
   let stage = null, stageDirty = true; const p1 = new U.V3(), p2 = new U.V3();
   UI.onMount = () => {
     stageDirty = true;
-    for (const q of ['.roster .on', '.subtabs .on']) reveal($('#menu ' + q));
   };
   function reveal(s) {
     const r = s && s.parentElement; if (r && r.scrollWidth > r.clientWidth && (s.offsetLeft < r.scrollLeft || s.offsetLeft + s.offsetWidth > r.scrollLeft + r.clientWidth)) r.scrollLeft = s.offsetLeft - r.offsetLeft - 60;
   }
   UI.viewTick = inGame => {
     if (stageDirty) {
-      stageDirty = false; stage = null; const e = !inGame && $('#menu .stage');
+      stageDirty = false; stage = null; if (!$('#menu').classList.contains('hidden')) for (const q of ['.roster .on', '.subtabs .on']) reveal($('#menu ' + q)); const e = !inGame && $('#menu .stage');
       if (e) { const r = e.getBoundingClientRect(), sc = $('#screen'); if (r.width > 40 && r.height > 40) stage = { x: r.left + r.width / 2, y: r.top + sc.scrollTop + r.height / 2, w: r.width, h: r.height }; }
     }
     const w = innerWidth, h = innerHeight;
@@ -271,7 +270,7 @@
   UI.touchHelp = () => {
     const D = hero.D, leaps = D.flight === false, a = G.abilities.hud().filter(Boolean);
     const rows = [
-      ['stick', 'Left thumb', 'Move. A small push walks, a full push runs or flies where you look.'],
+      ['stick', 'Stick', 'Move. A small push walks, a full push runs or flies where you look.'],
       ['bolt', 'Boost', 'Push the stick past its ring, or tap Boost to keep it on.'],
       ['drag', 'Look', 'Drag anywhere else on the screen. You can start on a button, too.'],
       ['fist', 'Attack', 'Tap for a punch, hold for a combo. While you carry something it throws.'],
