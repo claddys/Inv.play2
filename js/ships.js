@@ -861,11 +861,11 @@
         // a hurt ship's lights stutter
         const fl = dam > .25 ? (Math.sin(t * 31) * Math.sin(t * 13.7) > 1 - dam * .75 ? .35 : 1) : 1; u.uGlow.value = fl * (1 - dam * .22) + flash * .5;
         if (dam > .12 && SB.FX) {
-          spark += dt * (dam * (kind === 'fighter' ? 6 : 8));
+          spark += dt * (dam * (kind === 'fighter' ? 7 : 12));
           while (spark > 1) {
             spark -= 1; const n = D.smoke.length / 3, i = Math.floor(U.rnd() * Math.max(1, Math.ceil(n * dam))) * 3; _p.set(D.smoke[i], D.smoke[i + 1], D.smoke[i + 2]); root.localToWorld(_p);
             const s = kind === 'mothership' ? 3 : kind === 'fighter' ? .6 : kind === 'core' ? .8 : 1.4, c = .16 + U.rnd() * .12;
-            SB.FX.smoke.emit(_p.x, _p.y, _p.z, (U.rnd() - .5) * 3, 3 + U.rnd() * 4, (U.rnd() - .5) * 3, c, c * .92, c * 1.15, 2.4 * s, 1.4 + U.rnd() * 1.4, 2.4 * s, .6, 1.6, .34);
+            SB.FX.smoke.emit(_p.x, _p.y, _p.z, (U.rnd() - .5) * 3, 3 + U.rnd() * 4, (U.rnd() - .5) * 3, c, c * .92, c * 1.15, 2.8 * s, 1.4 + U.rnd() * 1.4, 2.6 * s, .6, 1.6, .5);
             if (U.rnd() < .5) for (let k = 0; k < 3; k++) SB.FX.fire.emit(_p.x, _p.y, _p.z, (U.rnd() - .5) * 22, U.rnd() * 14, (U.rnd() - .5) * 22, .85, .5, 1, .5 * Math.sqrt(s), .4 + U.rnd() * .5, 0, .6, -16);
           }
         }
