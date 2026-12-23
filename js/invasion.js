@@ -831,13 +831,17 @@
     }
   }
 
+  // changing hero is allowed (health keeps its share), except while down, in the arrival or after the end
+  const setHero = G.setHero;
+  G.setHero = (i, preview) => { if (I.state !== 'off' && (I.ko > 0 || I.cine || over > 0)) return; return setHero(i, preview); };
+
   /* =================== phases =================== */
   let warm = false;
-  function warmUp() { // first run only: build the shared geometry and one warrior of each kind, compile their shaders before the battle
+  const warmUp = G.invasionWarm = () => { // once, during loading: build the shared geometry and one warrior of each kind, compile their shaders before the battle
     if (warm) return; warm = true;
     try { if (ARMY.preload) ARMY.preload(); if (ARMY.preloadShips) ARMY.preloadShips(); for (const k in rigs) { const g = make('buildWarrior', FB.warrior, k); root.add(g.root); rigs[k].push(g); } SB.renderer.compile(scene, camera); } catch (e) { console.error('[invasion] warm-up', e); }
     for (const k in rigs) for (const g of rigs[k]) root.remove(g.root);
-  }
+  };
   I.start = () => {
     I.stop(); scene.add(root); time = 0; I.t = 0; I.state = 'arrival'; I.city = 100; I.ko = I.kos = I.killed = I.bships = 0; I.maxHp = I.hp = calcHp(); lastHurt = -9; I.stagger = 0; safe = 0; tokens = 0; shellT = T.shell[1]; towerLoss = 0; over = 0; landed = false; alarmT = 0; cap = small() ? T.capLow : T.cap;
     tally = { warriors: 0, fighters: 0, battleships: 0, ships: 0, intercepted: 0, taken: 0, towers: 0, mother: 0 }; prof.stats.invasions = (prof.stats.invasions || 0) + 1;
@@ -858,7 +862,7 @@
     if (M) { if (M.state !== 'gone') { root.remove(M.ship.root); M.ship.dispose && M.ship.dispose(); M.core.dispose && M.core.dispose(); } if (M.shield) { root.remove(M.shield.mesh); M.shield.dispose && M.shield.dispose(); } for (const m of [M.line, M.ray, M.rayC]) { root.remove(m); m.material.dispose(); } M = null; }
     clearShots(); G.foes.length = 0; G.hitPoint.x = NaN; G.muted = G.scoring = false; scene.remove(root); race.state = 'off'; I.near = null;
     if (G.heroReact && I.down) G.heroReact('revive', UP.clone(), 0); I.down = false;
-    hudEl.classList.add('hidden'); document.body.classList.remove('inv-on', 'inv-cine');
+    hudEl.classList.add('hidden'); document.body.classList.remove('inv-on', 'inv-cine', 'inv-done');
   };
   // after the camera has moved: labels that follow things in the world
   I.overlay = () => { if (I.state === 'off') return; camera.updateMatrixWorld(); H.markers(); };
@@ -898,7 +902,7 @@
   }
   function finish() {
     if (st.score > (prof.best.invasionScore || 0)) prof.best.invasionScore = st.score; SB.saveProfile();
-    race.state = 'done'; G.release(); results();
+    race.state = 'done'; G.release(); document.body.classList.add('inv-done'); results();
   }
 
   /* =================== cinematic camera =================== */
@@ -958,7 +962,9 @@
       this.textT -= dt; if (this.textT <= 0) { this.textT = .1; this.text(); }
       const ko = I.ko > 0 && I.state !== 'lost'; put(E.ko, 'display', ko ? 'flex' : 'none'); if (ko) put(E.koB, 'width', ((1 - I.ko / T.koTime) * 100).toFixed(0) + '%');
     },
+    low: -.66,
     text() {
+      const ctl = parseFloat(document.documentElement.style.getPropertyValue('--ctl-h')) || 0; this.low = 1 - 2 * (innerHeight - ctl - 26) / innerHeight; // lowest place for a label beside the touch controls
       put(E.hpT, 'text', String(Math.max(0, Math.ceil(I.hp)))); put(E.city, 'width', I.city.toFixed(1) + '%'); put(E.cityT, 'text', Math.ceil(I.city) + '%'); put(E.cityRow, 'cls', 'iv-row city' + (I.city < 30 ? ' low' : '') + (this.cityT > 0 ? ' hit' : ''));
       const left = Math.max(0, T.lives - I.kos); put(E.lives, 'html', '<i></i>'.repeat(left) + '<i class="x"></i>'.repeat(T.lives - left)); put(E.score, 'text', UI.fmt(st.score) + (st.mult > 1 ? '  x' + st.mult : '')); put(E.koT, 'text', left > 1 ? left + ' knock-outs left' : 'Last chance');
       sites.forEach((s, i) => put(E.pips[i], 'cls', s.state === 'gone' || s.state === 'dying' ? 'x' : s.charge < 7 && running() ? 'hot' : ''));
@@ -980,8 +986,8 @@
       let k = 0; const hide = I.cine || over;
       const add = (p, y, icon, cls, frac, always) => {
         if (k >= marks.length) return; const m = marks[k++], d = hero.pos.distanceTo(p); _a.set(p.x, y, p.z).project(camera);
-        const behind = _a.z > 1; let x = _a.x, v = _a.y; if (behind) { x = -x; v = -v; } const t = G.isTouch(), lx = .9, hi = t ? .5 : .6, lo = t ? -.25 : -.66, on = !behind && Math.abs(x) < lx && v < hi && v > lo;
-        if (!on) { if (!always) { k--; return; } const s = Math.max(Math.abs(x) / lx, v > 0 ? v / hi : v / lo, 1e-3); x /= s; v /= s; const c = innerWidth < 900 ? .3 : .38; if (Math.abs(x) > .55 && v > c) v = c; } // stay clear of the health column and the minimap
+        const behind = _a.z > 1; let x = _a.x, v = _a.y; if (behind) { x = -x; v = -v; } const t = G.isTouch(), lx = innerWidth < 500 ? .84 : .9, hi = t ? .5 : .6; let lo = t ? (Math.abs(x) > .35 ? this.low : Math.min(this.low, -.25)) : -.66; const on = !behind && Math.abs(x) < lx && v < hi && v > lo;
+        if (!on) { if (!always) { k--; return; } const s = Math.max(Math.abs(x) / lx, v > 0 ? v / hi : v / lo, 1e-3); x /= s; v /= s; const c = innerWidth < 900 ? .3 : .38; if (t && Math.abs(x) > .35) v = Math.max(v, this.low); if (Math.abs(x) > .55 && v > Math.max(c, this.low)) v = Math.max(c, t ? this.low : c); } // stay clear of the health column and the minimap
         put(m.d, 'cls', 'iv-m ' + cls + (on ? '' : ' edge')); put(m.d, 'transform', `translate(${((x + 1) / 2 * innerWidth).toFixed(0)}px,${((1 - v) / 2 * innerHeight).toFixed(0)}px)`); put(m.ar, 'transform', on ? 'rotate(180deg)' : `rotate(${(Math.atan2(x, v) * 180 / PI).toFixed(0)}deg)`);
         put(m.ic, 'html', icon); put(m.tx, 'text', d < 10 ? '' : Math.round(d) + ' m'); put(m.bar, 'display', frac == null ? 'none' : ''); if (frac != null) put(m.fill, 'width', (clamp(frac, 0, 1) * 100).toFixed(0) + '%');
       };

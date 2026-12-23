@@ -7,7 +7,7 @@ write the request in your notes file (see the end of this document) and code def
 ## Load order (index.html)
 
 ```
-three.min.js → core.js → sky.js → facades.js → destruction.js → map.js → npc.js → heroes.js → army.js → ships.js → foe-anim.js → game.js → hero.js → props.js → abilities.js → ui.js → invasion.js → main.js
+three.min.js → core.js → sky.js → facades.js → destruction.js → map.js → npc.js → heroes.js → army.js → ships.js → foe-anim.js → game.js → hero.js → props.js → abilities.js → ui.js → touch.js → invasion.js → main.js
 ```
 
 Code that runs **at load time** may only use files loaded before it. Code that runs later (inside functions called from the frame loop or from `main.js`) can use anything.
@@ -89,6 +89,13 @@ Created with `SB.mkProp(type, fields)`: `{type:'car'|'person'|'slab'|'chunk'|...
 - `G.cast(kind, fn, {wind, hold, free, track})` in hero.js plays a casting pose and calls `fn` on the release frame.
 - Roster flags: `flight: false` (charged leap instead of flight, no racing), `weapon: 'axe'` (axe combo and carried gear).
 - Hero look: `celMaterial` (three-step light) plus an `inkMaterial` outline that shares the skinned geometry; `inkBody` draws the muscle lines.
+
+### Touch and small screens: `js/touch.js`, `css/mobile.css`
+- `SB.isTouch()` (core.js) is the one test for touch mode: the setting, else the last input used (`SB.device.touch`). `SB.device = {coarse, hasTouch, phone, touch}`. On `<body>`: `.touch` (on-screen controls in use), `.coarse` (finger is the main pointer), `.playing`.
+- touch.js owns every finger on `#touch` and writes `G.T`. `UI.releaseTouch()` lets go of everything; opening any modal calls it.
+- `SB.frameView(zoom, x, y)` shifts and zooms the picture without touching the game camera. Menus use it to fit the hero into the screen's `.stage` box; portrait play uses it to lift the hero above the controls.
+- HUD parts on phones: keep clear of `--ctl-w`/`--ctl-h` (button cluster), `--stk-w` (stick side) and the safe areas `--sl --sr --st --sb`. Text for one input only goes in `.kb` or `.tc`.
+- `.modes` and `.play` lay themselves out for two or three cards.
 
 ### Invasion mode: contracts
 The enemy faction's name lives only in `SB.FACTION` (army.js). UI text reads it from there. `ARMY = SB.ARMY`.

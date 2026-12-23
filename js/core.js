@@ -61,7 +61,20 @@ window.SB = {};
 
   /* ---------- settings & profile (one viewer's browser) ---------- */
   SB.DEFAULTS = { quality: 'high', shadows: true, renderScale: 1, particles: 1, drawDist: 1, master: .8, sfx: 1, wind: .6,
-    sens: 1, invertY: false, touch: 'auto', fov: 72, camDist: 1, shake: 1, speedFx: true, weather: 'clear', time: 'day' };
+    sens: 1, invertY: false, touch: 'auto', fov: 72, camDist: 1, shake: 1, speedFx: true, weather: 'clear', time: 'day',
+    touchSize: 1, touchAlpha: .85, touchSens: 1, lefty: false, haptics: true, autoFull: true };
+  // What we are running on. Phones and tablets start lighter; anything the player has saved wins over these defaults.
+  const mq = q => !!(window.matchMedia && matchMedia(q).matches), nav = navigator;
+  const DEV = SB.device = { coarse: mq('(pointer: coarse)'), hasTouch: (nav.maxTouchPoints || 0) > 0 || 'ontouchstart' in window, phone: false };
+  DEV.phone = DEV.coarse && Math.min(screen.width || innerWidth, screen.height || innerHeight) < 600;
+  if (DEV.coarse) {
+    // Safari hides memory and under-reports cores, so only trust the numbers where memory is known; game.js steps down if frames are slow
+    const weak = !!nav.deviceMemory && (nav.deviceMemory <= 4 || (nav.hardwareConcurrency || 8) <= 4);
+    Object.assign(SB.DEFAULTS, { quality: weak ? 'low' : 'medium', particles: weak ? .5 : .7, drawDist: DEV.phone ? .85 : 1 });
+  }
+  // Touch or mouse? 'auto' follows the last input used (touch.js updates DEV.touch), so hybrid laptops can do both.
+  DEV.touch = DEV.coarse;
+  SB.isTouch = () => SB.settings.touch === 'on' || (SB.settings.touch !== 'off' && DEV.touch);
   SB.settings = store.load('skybreaker.settings', SB.DEFAULTS);
   const PDEF = { name: 'Pilot', xp: 0, hero: 0, ach: {},
     stats: { points: 0, towers: 0, cars: 0, people: 0, blocks: 0, topSpeed: 0, flight: 0, races: 0, slams: 0, throws: 0 },
@@ -281,16 +294,30 @@ window.SB = {};
   au.beep = (hi) => tone(.25, hi ? 1200 : 700, hi ? 1200 : 700, hi ? .5 : .18, 'square');
 
   /* ---------- quality / resize ---------- */
+  // The canvas fills the visible page, so its laid-out size stays right while mobile browsers show or hide their bars.
+  const view = { z: 1, x: 0, y: 0 }, _sz = new THREE.Vector2();
+  function applyView() {
+    const { x: w, y: h } = renderer.getSize(_sz), { z, x, y } = view;
+    if (z === 1 && !x && !y) { if (camera.view && camera.view.enabled) camera.clearViewOffset(); return; }
+    camera.setViewOffset(w, h, w / 2 - (w / 2 + x) / z, h / 2 - (h / 2 + y) / z, w / z, h / z);
+  }
+  // zoom the picture by z and move its centre by x, y pixels without touching the game camera (menus and portrait play)
+  SB.frameView = (z = 1, x = 0, y = 0) => { if (z === view.z && x === view.x && y === view.y) return; view.z = z; view.x = x; view.y = y; applyView(); };
   SB.resize = () => {
-    renderer.setSize(innerWidth, innerHeight, false);
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-    const fx = document.getElementById('fx'); fx.width = innerWidth; fx.height = innerHeight;
+    const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
+    renderer.getSize(_sz); if (_sz.x !== w || _sz.y !== h) renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix(); applyView();
+    const fx = document.getElementById('fx'); if (fx.width !== w || fx.height !== h) { fx.width = w; fx.height = h; }
   };
   addEventListener('resize', SB.resize);
   let shadowSize = 0;
   SB.applySettings = () => {
     const s = SB.settings;
     const q = { low: { pr: .75, sh: 0, fog: 1150 }, medium: { pr: 1, sh: 1024, fog: 1450 }, high: { pr: Math.min(devicePixelRatio || 1, 1.5), sh: 2048, fog: 1750 } }[s.quality] || { pr: 1, sh: 1024, fog: 1450 };
+    if (DEV.coarse) { // small dense screens: 0.75x looks blurry, but the full 3x of a phone is far too many pixels
+      const dpr = devicePixelRatio || 1, px = innerWidth * innerHeight, cap = { low: .7e6, medium: 1.1e6, high: 2e6 }[s.quality] || 1.1e6;
+      q.pr = Math.min(dpr, { low: 1.1, medium: 1.5, high: 2 }[s.quality] || 1.5, Math.sqrt(cap / px));
+    }
     renderer.setPixelRatio(clamp(q.pr * s.renderScale, .5, 2));
     const want = s.shadows && q.sh ? q.sh : 0;
     if (want !== shadowSize) {
