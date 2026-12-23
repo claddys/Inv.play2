@@ -10,7 +10,7 @@
   const G = SB.G, st = G.st, hero = G.hero, live = G.live, race = G.race, K = G.K, T = G.T;
   const camF = G.camF, camR = G.camR, camFF = G.camFF;
   const PI = Math.PI, TAU = PI * 2;
-  const _v = new V3(), _v2 = new V3(), _v3 = new V3(), _u = new V3(), _aim = new V3(), _hp = new V3(), _tg = new V3();
+  const _v = new V3(), _v2 = new V3(), _v3 = new V3(), _u = new V3(), _aim = new V3(), _hp = new V3(), _tg = new V3(), _wq = new THREE.Quaternion(), _wq2 = new THREE.Quaternion();
   const _qa = new Qt(), _qb = new Qt(), _qc = new Qt(), _m4 = new THREE.Matrix4();
   const _x = new V3(), _y = new V3(), _z = new V3();
   const ex = (r, dt) => 1 - Math.exp(-r * dt);
@@ -1005,7 +1005,7 @@
   }
 
   /* =================== posing =================== */
-  const Wt = { gw: 0, f: 0, fall: 0, brake: 0, launch: 0, dash: 0, slam: 0, hard: 0, w: 0, l: 0, gk: 0, run: 0, spk: 0, skid: 0, stag: 0, wall: 0, walla: 0, smash: 0, tuck: 0, hop: 0, lup: 0, ldn: 0, load: 0, tread: 0, skim: 0, ko: 0, two: 0 };
+  const Wt = { gw: 0, f: 0, fall: 0, brake: 0, launch: 0, dash: 0, slam: 0, hard: 0, w: 0, l: 0, gk: 0, run: 0, spk: 0, skid: 0, stag: 0, wall: 0, walla: 0, smash: 0, tuck: 0, hop: 0, lup: 0, ldn: 0, load: 0, tread: 0, skim: 0, ko: 0, two: 0, axF: 0, axU: 0 };
   // move the hips so that the lowest part of the body rests on the ground; `down` = how far a hanging body may be pulled down
   function settleFeet(w, down, whole) {
     if (!R.legs) return;
@@ -1246,6 +1246,15 @@
       const loose = ko || air || Wt.ko > .1 || H.dodgeT > 0 || H.spinT > 0 || (act && (act.lunge || act.slide)) || H.skidT > 0;
       if (R.legs) { if (loose) H.feet.on = false; else lockFeet(md, R.D, H.feet, Wt.gw * (1 - Wt.gk) * (1 - Wt.gk), adt, .15); }
     } else H.feet.on = false;
+    // the axe lies flat beside a fallen owner and points to the sky in triumph
+    sm('axF', H.D.weapon && ko && ko.st !== 'fall' && (ko.st !== 'up' || ko.t < .3) ? 1 : 0, 9); sm('axU', H.D.weapon && act && act.kind === 'victory' && act.t > .2 ? 1 : 0, 9);
+    if (Wt.axF + Wt.axU > .02 && md.handR && md.handR.children[0] && jo[10]) {
+      const w = jo[10]; r.updateMatrixWorld(true); _v.setFromMatrixColumn(md.handR.children[0].matrixWorld, 1).normalize();
+      if (Wt.axU > Wt.axF) _v2.set(0, 1, 0).addScaledVector(_v, .12).normalize();
+      else { _v2.set(_v.x, 0, _v.z); if (_v2.lengthSq() < .04) _v2.set(-Math.cos(H.face), 0, Math.sin(H.face)); _v2.normalize(); }
+      _wq.setFromUnitVectors(_v, _v2); w.getWorldQuaternion(_wq2).premultiply(_wq); w.parent.getWorldQuaternion(_wq).invert(); _wq.multiply(_wq2);
+      w.quaternion.slerp(_wq, Math.max(Wt.axF, Wt.axU));
+    }
     // both hands on the haft while the great axe swings
     const twoT = act && act.axe && H.armed && !H.held ? 1 : 0; sm('two', twoT, 14);
     if (Wt.two > .02 && md.handR && md.handL && jo[5] && jo[7]) {
