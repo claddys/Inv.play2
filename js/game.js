@@ -300,6 +300,7 @@
     A.writeInstances();
     if (st.mode === 'menu') { G.showCamera(dt, st.time); G.pose(dt, st.time, true); FX.cone.visible = false; }
     else { G.pose(dt, st.time, false); if (!(st.mode === 'invasion' && G.invasion.camera(st.paused ? 0 : dt))) G.playCamera(dt); }
+    if (st.mode === 'invasion') G.invasion.overlay();
     W.flush();
     au.wind(hero.vel.length(), playing);
     SB.UI.tick(dt);

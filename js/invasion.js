@@ -722,7 +722,7 @@
       M.pop -= dt; M.y -= (2 + M.t * M.t * .9) * dt; M.coreFlash = 1;
       if (M.pop <= 0) { M.pop = .13; const a = rnd() * TAU, r = rnd() * 85; _a.set(M.pos.x + Math.cos(a) * r, M.y - 8 + rnd() * 16, M.pos.z + Math.sin(a) * r); blast(_a, 1 + rnd() * 1.4, 0, 0); debris(_a, 3, 26); }
       if (M.t > 6.2 || M.y < 52) {
-        M.state = 'gone'; const p = M.pos; H.white = 1;
+        M.state = 'gone'; const p = M.pos; H.white = .8;
         for (let i = 0; i < 5; i++) { const a = i / 5 * TAU; _a.set(p.x + Math.cos(a) * 45, M.y, p.z + Math.sin(a) * 45); blast(_a, 3, 0, 0); debris(_a, 26, 60); }
         blast(_a.copy(p), 5, 0, 0); _a.set(p.x, 3, p.z); blast(_a, 3, 0, 0, 24); G.muted = true; G.impulse(_a, 110, 60, true); G.muted = false;
         FX.ring(p, UP, 20, 380, 2, 1, 0xd9a0ff); FX.ring(p, UP, 10, 240, 1.5, 1, 0xffe2c0); FX.ring(p, _b.copy(hero.pos).sub(p).normalize(), 20, 260, 1.4, .9, 0xffffff); au.boom(2); au.rumble(1); shake(2.4);
@@ -789,7 +789,7 @@
     H.wound = Math.min(1, H.wound + n / 45); H.dirA = Math.atan2(-_d.x, -_d.z); H.dirK = 1;
     au.hurt(clamp(n / 40, .2, .8)); shake(clamp(n / 40, .12, .7));
     if (I.hp <= 0) { knockOut(_d); return; }
-    if (G.heroReact) G.heroReact(kind === 'heavy' || n >= 20 ? 'heavy' : 'hit', _d.clone(), clamp(n / 40, .2, 1));
+    if (G.heroReact) { const big = kind === 'heavy' && time > (I.stagger || 0); if (big) I.stagger = time + 3; G.heroReact(big ? 'heavy' : 'hit', _d.clone(), clamp(n / 40, .2, 1)); } // a big hit staggers, but not again straight away
     else if (n >= 20 && !hero.held) hero.vel.addScaledVector(_d, 14);
   }
   I.hurt = hurt;
@@ -839,7 +839,7 @@
     for (const k in rigs) for (const g of rigs[k]) root.remove(g.root);
   }
   I.start = () => {
-    I.stop(); scene.add(root); time = 0; I.t = 0; I.state = 'arrival'; I.city = 100; I.ko = I.kos = I.killed = I.bships = 0; I.maxHp = I.hp = calcHp(); lastHurt = -9; safe = 0; tokens = 0; shellT = T.shell[1]; towerLoss = 0; over = 0; landed = false; alarmT = 0; cap = small() ? T.capLow : T.cap;
+    I.stop(); scene.add(root); time = 0; I.t = 0; I.state = 'arrival'; I.city = 100; I.ko = I.kos = I.killed = I.bships = 0; I.maxHp = I.hp = calcHp(); lastHurt = -9; I.stagger = 0; safe = 0; tokens = 0; shellT = T.shell[1]; towerLoss = 0; over = 0; landed = false; alarmT = 0; cap = small() ? T.capLow : T.cap;
     tally = { warriors: 0, fighters: 0, battleships: 0, ships: 0, intercepted: 0, taken: 0, towers: 0, mother: 0 }; prof.stats.invasions = (prof.stats.invasions || 0) + 1;
     warmUp(); buildMother(); buildSites(); updateMother(0);
     sites.forEach((s, i) => { s.launch = 3.6 + i * .3; s.dur = 7.2; });
@@ -860,6 +860,8 @@
     if (G.heroReact && I.down) G.heroReact('revive', UP.clone(), 0); I.down = false;
     hudEl.classList.add('hidden'); document.body.classList.remove('inv-on', 'inv-cine');
   };
+  // after the camera has moved: labels that follow things in the world
+  I.overlay = () => { if (I.state === 'off') return; camera.updateMatrixWorld(); H.markers(); };
   I.skip = () => { // straight to the action: ships a moment from touchdown
     const c = I.cine; if (!c || c.t < .6) return;
     if (M.state === 'arrive') { M.t = 7.5; } for (const s of sites) { if (s.state === 'wait') { s.state = 'fly'; s.ship.root.visible = true; } if (s.state === 'fly') s.t = Math.max(s.t, s.dur * .8 + s.i * .15); }
@@ -948,14 +950,13 @@
     reset() { this.wound = this.dirK = this.cityT = this.white = 0; msg.t = note.t = 0; note.last = ''; E.emb.innerHTML = (SB.FACTION && SB.FACTION.emblem) || ic.core; shot3.ok = false; },
     update(dt) {
       const low = I.hp / I.maxHp;
-      this.wound = Math.max(0, this.wound - dt * 1.6); this.dirK = Math.max(0, this.dirK - dt * 1.3); this.cityT = Math.max(0, this.cityT - dt * 1.2); this.white = Math.max(0, this.white - dt * .9); this.mark.t -= dt; msg.t -= dt; note.t -= dt;
+      this.wound = Math.max(0, this.wound - dt * 1.6); this.dirK = Math.max(0, this.dirK - dt * 1.3); this.cityT = Math.max(0, this.cityT - dt * 1.2); this.white = Math.max(0, this.white - dt * 1.4); this.mark.t -= dt; msg.t -= dt; note.t -= dt;
       const red = Math.max(this.wound * .8, running() && low < .35 ? .35 + .2 * Math.sin(time * 6) : 0);
       put(E.hurt, 'opacity', red.toFixed(2)); put(E.white, 'opacity', this.white.toFixed(2)); put(E.dir, 'opacity', this.dirK.toFixed(2)); if (this.dirK > 0) put(E.dir, 'transform', `rotate(${(wrap(G.getYaw() + PI - this.dirA) * 180 / PI).toFixed(0)}deg)`);
       put(E.hm, 'cls', 'iv-hm' + (this.mark.t > 0 ? ' on' : '') + (this.mark.big ? ' kill' : '')); if (msg.t <= 0) E.say.classList.remove('on'); put(E.hint, 'opacity', note.t > 0 ? '1' : '0');
       put(E.hp, 'width', (clamp(low, 0, 1) * 100).toFixed(1) + '%'); put(E.hpRow, 'cls', 'iv-row hp' + (low < .35 ? ' low' : '') + (safe > 0 && I.state !== 'won' ? ' safe' : ''));
       this.textT -= dt; if (this.textT <= 0) { this.textT = .1; this.text(); }
       const ko = I.ko > 0 && I.state !== 'lost'; put(E.ko, 'display', ko ? 'flex' : 'none'); if (ko) put(E.koB, 'width', ((1 - I.ko / T.koTime) * 100).toFixed(0) + '%');
-      this.markers();
     },
     text() {
       put(E.hpT, 'text', String(Math.max(0, Math.ceil(I.hp)))); put(E.city, 'width', I.city.toFixed(1) + '%'); put(E.cityT, 'text', Math.ceil(I.city) + '%'); put(E.cityRow, 'cls', 'iv-row city' + (I.city < 30 ? ' low' : '') + (this.cityT > 0 ? ' hit' : ''));
