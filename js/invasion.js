@@ -19,6 +19,7 @@
     lives: 4,                        // knock-outs that end the run
     koTime: 3.4, safeTime: 3,        // seconds down, seconds of protection afterwards
     // damage the player deals: the impulse of a hit (m/s) becomes damage. The budget stops effects that touch a target every frame.
+    vsWarrior: 1.15,                 // warriors: impulse to damage, before armor
     minHit: 9, window: .06, contactEvery: .45, contactMax: 130, budget: 320, budgetRate: 340,
     // ships
     coreHp: 3000, coreStep: 350,     // the core of each remaining ship grows a little tougher as others fall
@@ -47,8 +48,8 @@
       heavy: { v: 92, dmg: 15, r: .9, splash: 3.5, life: 3.2, col: '#e08bff', cells: 1 },
     },
     // pressure on the city
-    chargeFirst: [48, 60, 72, 84, 96], charge: 78, strikeHit: 3, strikeTime: 9, towerHit: .3, towerMax: 12,
-    shell: [0, 50, 40, 32, 26, 13], shellHit: 1.2,
+    chargeFirst: [48, 60, 72, 84, 96], charge: 88, strikeHit: 2.6, strikeTime: 9, towerHit: .3, towerMax: 12,
+    shell: [0, 50, 40, 32, 26, 13], shellHit: 1,
     // mothership
     lance: 8.5, lanceDmg: 42, lanceR: 7, pulseDmg: 28, pulseR: 78,
     mopTime: 40, intro: 13.2,
@@ -154,7 +155,7 @@
     // hero.js sends exactly this vector for every frame the hero's body overlaps a target at speed
     if (Math.abs(vx - hero.vel.x * .8 - (q.pos.x - hero.pos.x)) < .01 && Math.abs(vz - hero.vel.z * .8 - (q.pos.z - hero.pos.z)) < .01) {
       if (now < (o.contactT || 0)) return 0;
-      o.contactT = now + T.contactEvery; v = Math.min(v * .75, T.contactMax);
+      o.contactT = now + T.contactEvery; v = Math.min(q.big ? v * .75 : v, T.contactMax);
     }
     if (o.winT == null || now - o.winT > T.window) { o.winT = now; o.win = 0; }
     let d = v - o.win; if (d <= 0) return 0;
@@ -279,7 +280,7 @@
     G.hitPoint.x = NaN;
     const v0 = Math.sqrt(vx * vx + vy * vy + vz * vz), light = v0 <= T.minHit;
     const d0 = light ? 0 : strike(w, w, vx, vy, vz); if (!light && d0 <= 0) return;
-    let dmg = Math.max(0, d0 * .62 - w.K.armor), fling = 1;
+    let dmg = Math.max(0, d0 * T.vsWarrior - w.K.armor), fling = 1;
     if (w.kind === 'shield' && w.state !== 'fly') { // the projector stops half of what comes from the front
       const l = Math.hypot(vx, vz) || 1; if ((vx * Math.sin(w.yaw) + vz * Math.cos(w.yaw)) / l < -.3) { dmg *= .5; fling = .5; FX.ring(_a.set(w.pos.x - vx / l, w.pos.y + .3, w.pos.z - vz / l), _b.set(-vx / l, 0, -vz / l), .3, 2.4, .25, .9, 0xc77bff); au.shield(.2, w.pos); }
     }

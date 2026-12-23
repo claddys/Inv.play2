@@ -70,7 +70,7 @@
       if (o === skip || o.state === 'held') continue;
       const dx = o.pos.x - p.x, dy = o.pos.y - p.y, dz = o.pos.z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, gap = Math.max(0, d - o.r);
       if (gap > R) continue;
-      const f = (1 - gap / R) * power / Math.sqrt(o.mass);
+      const f = (1 - gap / R) * power / (o.big ? 1.2 : Math.sqrt(o.mass));
       G.hitPoint.set(p.x, p.y, p.z); launch(o, dx / d * f, Math.max(0, dy / d * f) + f * .5 + 2, dz / d * f);
     }
     W.pushDebris(p, R, power);
@@ -471,7 +471,7 @@
       const cx = x - ux * s, cy = y - uy * s, cz = z - uz * s, rr = q.r + p.r * .8, d2 = cx * cx + cy * cy + cz * cz;
       if (d2 > rr * rr) continue;
       p.foeHit = own; p.foeT = st.time + .5;
-      const d = Math.sqrt(d2) || 1, v = 1.35 * sp * mp / (mp + (q.mass || 1));
+      const d = Math.sqrt(d2) || 1, v = q.big ? sp * (1 + .25 * Math.sqrt(mp)) : 1.35 * sp * mp / (mp + (q.mass || 1));
       G.hitPoint.set(p.pos.x + ux * s + cx * p.r / d, p.pos.y + uy * s + cy * p.r / d, p.pos.z + uz * s + cz * p.r / d);
       launch(q, ux * v, uy * v + 4, uz * v);
       au.crunch(Math.min(1, .3 + v / 120), p.pos);
