@@ -16,8 +16,8 @@
   const ex = (r, dt) => 1 - Math.exp(-r * dt);
   const wrapA = a => { while (a > PI) a -= TAU; while (a < -PI) a += TAU; return a; };
   const looseArr = () => G.props || [];
-  const EMPTY = [], LISTS = [EMPTY, EMPTY, EMPTY];
-  const lists = () => { LISTS[0] = A.cars || EMPTY; LISTS[1] = A.people || EMPTY; LISTS[2] = looseArr(); return LISTS; };
+  const EMPTY = [], LISTS = [EMPTY, EMPTY, EMPTY, EMPTY];
+  const lists = () => { LISTS[0] = A.cars || EMPTY; LISTS[1] = A.people || EMPTY; LISTS[2] = looseArr(); LISTS[3] = G.foes || EMPTY; return LISTS; };
   const hexOf = s => { const n = parseInt(String(s || '#ffffff').replace('#', ''), 16); return isNaN(n) ? 0xffffff : n; };
   let yaw = 0, pitch = -.08;
 
@@ -322,7 +322,7 @@
   function findTarget(maxD) {
     const p = hero.pos; let best = null, bs = -1e9;
     const L3 = lists();
-    for (let li = 0; li < 3; li++) for (const o of L3[li]) {
+    for (let li = 0; li < 4; li++) for (const o of L3[li]) {
       if (o.state === 'held' || !o.pos) continue;
       const dx = o.pos.x - p.x, dy = o.pos.y - p.y, dz = o.pos.z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
       if (d > maxD + (o.r || 1)) continue;
@@ -391,7 +391,7 @@
     let hit = n > 0;
     const vP = (22 + P.punch * 6) * (fin ? 1.6 : 1) * rage;
     const L3 = lists();
-    for (let li = 0; li < 3; li++) for (const o of L3[li]) {
+    for (let li = 0; li < 4; li++) for (const o of L3[li]) {
       if (o.state === 'held' || !o.pos) continue;
       if (o.pos.distanceTo(_hp) - (o.r || 1) > rad + .8) continue;
       hit = true;
@@ -831,7 +831,7 @@
     if (sp2 > 18) {
       const r = 3.2 * R.sc + (H.held ? H.held.r : 0);
       const L3 = lists();
-      for (let li = 0; li < 3; li++) for (let i = 0, arr = L3[li]; i < arr.length; i++) {
+      for (let li = 0; li < 4; li++) for (let i = 0, arr = L3[li]; i < arr.length; i++) {
         const o = arr[i]; if (o.state === 'held') continue;
         const dx = o.pos.x - H.pos.x, dy = o.pos.y - H.pos.y, dz = o.pos.z - H.pos.z, rr = r + o.r;
         if (dx * dx + dy * dy + dz * dz < rr * rr) {

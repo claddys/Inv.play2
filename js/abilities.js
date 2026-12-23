@@ -11,7 +11,7 @@
   const effects = [];
   const shake = k => { FX.shake = Math.max(FX.shake, k * SB.settings.shake); };
   const ground = (x, z) => W.groundHeightAt ? Math.max(-3, W.groundHeightAt(x, z)) : 0;
-  const each = f => { A.cars.forEach(f); A.people.forEach(f); G.props.forEach(f); };
+  const each = f => { A.cars.forEach(f); A.people.forEach(f); G.props.forEach(f); G.foes.forEach(f); };
   const spark = (p, n, sp, c, size = .6, life = .5) => { for (let i = 0; i < n; i++) FX.fire.emit(p.x, p.y, p.z, (rnd() - .5) * sp, (rnd() - .5) * sp, (rnd() - .5) * sp, c[0], c[1], c[2], size * (.6 + rnd() * .8), life * (.6 + rnd() * .8), -.4, 1.5, 0, .9); };
   const rgb = () => hero.D.trail;
   const palm = (side, out) => G.handPos(side, out) || out.copy(hero.pos);

@@ -7,7 +7,7 @@ write the request in your notes file (see the end of this document) and code def
 ## Load order (index.html)
 
 ```
-three.min.js → core.js → sky.js → facades.js → destruction.js → map.js → npc.js → heroes.js → game.js → hero.js → props.js → ui.js → main.js
+three.min.js → core.js → sky.js → facades.js → destruction.js → map.js → npc.js → heroes.js → army.js → ships.js → foe-anim.js → game.js → hero.js → props.js → abilities.js → ui.js → invasion.js → main.js
 ```
 
 Code that runs **at load time** may only use files loaded before it. Code that runs later (inside functions called from the frame loop or from `main.js`) can use anything.
@@ -90,10 +90,32 @@ Created with `SB.mkProp(type, fields)`: `{type:'car'|'person'|'slab'|'chunk'|...
 - Roster flags: `flight: false` (charged leap instead of flight, no racing), `weapon: 'axe'` (axe combo and carried gear).
 - Hero look: `celMaterial` (three-step light) plus an `inkMaterial` outline that shares the skinned geometry; `inkBody` draws the muscle lines.
 
+### Invasion mode: contracts
+The enemy faction's name lives only in `SB.FACTION` (army.js). UI text reads it from there. `ARMY = SB.ARMY`.
+
+**army.js** (warriors and weapons)
+- `SB.FACTION = {name, adj, emblem: svg string, col: {armor, dark, skin, glow}}`.
+- `ARMY.buildWarrior(kind) -> rig`, kind `'rifle' | 'blaster' | 'rocket' | 'cannon' | 'shield'`. Same pivot names, facing (+Z), rest pose and `height/footY/headY/handL/handR` as the hero rigs. Geometry and materials are shared between instances; at most 4 draw calls each. Extras: `rig.setWeapon(name|null)`, `rig.weapon`, `rig.muzzle` (Object3D, +Z is the firing direction), `rig.setFlash(k)` (hit flash 0..1), `rig.dispose()`.
+- `ARMY.buildWeapon(name) -> Group` for `'rifle' | 'blaster' | 'rocket' | 'cannon' | 'shield' | 'missile'`; grip at the origin, barrel along +Z, `userData.muzzle` (Object3D). `userData.grip2` (Object3D) is where the left hand goes on two-handed ones.
+
+**ships.js**
+- `ARMY.buildShip(kind) -> ship`, kind `'lander'` (troop ship, about 46 m), `'battleship'` (about 75 m), `'fighter'` (patrol escort, about 14 m), `'mothership'` (about 190 m across). `ship.root` (Group, nose along +Z, origin at the hull centre), `ship.size {x, y, z}`, `ship.footY` (landed ground height below the origin), `ship.hit: [{x, y, z, r}]` local hit spheres, `ship.muzzles: Object3D[]`, `ship.ramp` (Object3D where troops appear, or null), `ship.coreAt` (Object3D: where its rocket core stands or hangs, or null), `ship.setDamage(k)` 0..1, `ship.setGear(k)` 0 flying .. 1 landed, `ship.setFlash(k)`, `ship.update(dt, t, thrust)`, `ship.dispose()`.
+- `ARMY.buildCore() -> {root, height, hit, setDamage, setFlash, update(dt, t), dispose}` rocket core, base at y = 0, about 16 m tall.
+- `ARMY.buildShield(radius) -> {mesh, setStrength(k), ripple(worldPos), shatter(), update(dt, t) -> true when gone, dispose}`.
+
+**foe-anim.js**
+- `ARMY.animate(rig, s, dt)` poses a warrior. The game owns `s` and only writes these: `s.mode` (`'idle' | 'walk' | 'run' | 'aim' | 'fly' | 'getup' | 'die' | 'deploy' | 'cheer'`), `s.speed` (m/s), `s.aimPitch`, `s.aimYaw` (relative to the body), `s.vel` (V3, when `'fly'`: knocked through the air), `s.dieKind` (`'front' | 'back' | 'blast'`). One-shots: `ARMY.play(s, name)` with `'fire' | 'melee' | 'dash' | 'hit' | 'throw' | 'reload'`. It never moves `rig.root`. `ARMY.newAnim() -> s`; `s.hitAt` (0..1) is the point of the strike within `'melee'`; `ARMY.animDone(s)` true when the one-shot or death has finished.
+
+**hero.js reactions (animation owner)**: `G.heroReact(kind, dir, k)` with `'hit' | 'heavy' | 'ko' | 'revive' | 'victory'`. `'ko'` makes the hero ragdoll/collapse and blocks input until `'revive'`. It is pose and movement only; health belongs to invasion.js.
+
+**Foes and damage**: `G.foes[]` holds `{type: 'foe', pos, vel, r, hy, mass, state, onHit(vx, vy, vz), ...}`. Punches, dash contact, `G.impulse`, shockwaves and every ability already loop over it and call `G.launch(o, vx, vy, vz)`, which calls `o.onHit`; damage follows from the size of that impulse. Ships register several entries (one per hit sphere) that forward to one owner.
+
+**invasion.js**: `G.invasion = {state, update(dt), start(), stop(), hp, maxHp, hurt(n, from, kind), ...}`, `G.startInvasion()`, `st.mode === 'invasion'`. Its HUD markup and `css/invasion.css` are its own.
+
 ## Rules for everyone
 - three.js r128 only (no newer APIs; `examples/js` addons only from `https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/...` and only if the lead agrees). No other network loads: textures are drawn on canvases or built procedurally. No images, no audio files.
 - Performance: it must hold 60 fps on a mid-range laptop. Use `InstancedMesh` for anything repeated, merge static geometry, avoid per-frame allocations, and keep shadow casters reasonable.
-- Original designs only. No characters, logos or names from existing franchises (no Invincible, Marvel, DC...), even renamed.
+- Original designs only. No characters, logos or names from existing franchises (no Invincible, Marvel, DC...), even renamed. Exception, at the owner's request: the invasion mode uses the faction name and the look of the owner's reference sheet; no named characters from any franchise.
 - Keep the game loadable at every step: save files in syntactically valid states (`node --check js/<file>.js`).
 - **Testing:** a dev server serves the live files at `http://localhost:8766/`. Open **your own** tab (`tabs_create`, then `navigate` it to that address). Never close or navigate tabs you didn't create, and close yours when done. Use `read_console_messages` and `javascript_tool` (e.g. `SB.G.startSandbox()`, `SB.G.hero.pos.set(...)`, `SB.W.generate()`). Background tabs run few frames, so call functions directly to check logic. After editing `index.html` the lead runs `refresh.sh`. Other agents edit at the same time, so an error in a file you don't own isn't yours: note it and carry on.
 - Notes: write `/private/tmp/claude-501/s/330934649471/scratchpad/notes/<agent>.md` with (1) what you built, (2) API you added or changed, (3) requests for the lead or other agents, (4) new files and their load-order position, (5) known issues.

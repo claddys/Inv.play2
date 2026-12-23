@@ -14,6 +14,7 @@
   const hero = G.hero = { pos: A.SHOW.clone(), vel: new V3(), q: new Qt(), held: null, holdT: 0, holdFrom: new V3(), dash: 0, dashCd: 0, slam: false, boomed: false, model: null, D: A.HEROES[0], idx: 0, grabCd: 0, emberBoom: false };
   const camF = G.camF = new V3(), camR = G.camR = new V3(), camFF = G.camFF = new V3();
   const loose = G.props = [];          // loose throwable chunks (slabs, building chunks)
+  G.foes = [];                         // enemies and their hit volumes (see ARCHITECTURE.md, Invasion)
   const K = G.K = {}, T = G.T = { mx: 0, mz: 0, up: false, down: false, boost: false };
 
   /* =================== achievements & scoring =================== */

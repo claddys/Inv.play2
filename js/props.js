@@ -26,6 +26,7 @@
   /* =================== props =================== */
   function launch(p, vx, vy, vz) {
     if (p.state === 'held') return;
+    if (p.type === 'foe') { p.onHit(vx, vy, vz); return; }   // enemies turn the impulse into damage
     if (p.type === 'person' && p.state !== 'fly' && p.state !== 'down' && live()) { st.session.people++; prof.stats.people++; G.addPts(10); }
     p.state = 'fly'; p.vel.set(vx, vy, vz); p.t = 0; p.thrown = false; p.wet = false;
     const s = 8 / Math.sqrt(Math.max(.3, p.mass || 1));
@@ -63,7 +64,7 @@
       launch(o, o.vel.x * .3 + dx / d * f, Math.abs(o.vel.y) * .3 + f * .7 + 4, o.vel.z * .3 + dz / d * f);
       if (chain && o.type === 'car' && d < R * .55) explodeCar(o, .15 + rnd() * .35);
     };
-    A.cars.forEach(hit); A.people.forEach(hit); loose.forEach(hit);
+    A.cars.forEach(hit); A.people.forEach(hit); loose.forEach(hit); G.foes.forEach(hit);
     W.pushDebris(p, R, power);
     if (p.y < 12) W.hitFurniture(p, R * .7);
   };
