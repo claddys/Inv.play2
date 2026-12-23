@@ -202,6 +202,7 @@
     front: { keys: [null, lieFront, pushUp, kneel, STAND], dur: [.12, .34, .36, .42], ease: [0, 0, 0, 0] },
     back: { keys: [null, lieBack, sitUp, kneel, STAND], dur: [.12, .36, .4, .42], ease: [0, 0, 0, 0] },
   };
+  A.anim.CLIPS = { DIE, GETUP, FALLEN };
   const TUCK = make(b => { hpos(b, 0, .02, 0); set(b, 0, .12); set(b, 1, .25); set(b, 4, -.2); both(arm, b, -.5, .8, .2, -.7, 0); leg(b, 1, -1.25, .15, 0, 1.45, .3); leg(b, -1, -.55, .15, 0, 1.25, .5); });
   const LEAP = make(b => { hpos(b, 0, .05, 0); set(b, 0, .2); set(b, 1, .1); set(b, 4, -.25); both(arm, b, -.6, .7, .2, -.6, 0); leg(b, 1, -.9, .12, 0, .8, .2); leg(b, -1, .5, .1, 0, .45, .8); });
   const REACHDN = make(b => { set(b, 1, .12); set(b, 4, -.25); both(arm, b, -.5, 1.0, .2, -.5, 0); leg(b, 1, -.35, .12, 0, .4, .1); leg(b, -1, -.1, .12, 0, .3, .3); });

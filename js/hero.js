@@ -16,6 +16,7 @@
   const ex = (r, dt) => 1 - Math.exp(-r * dt);
   const wrapA = a => { while (a > PI) a -= TAU; while (a < -PI) a += TAU; return a; };
   const looseArr = () => G.props || [];
+  const AK = A.anim, { plant, lockFeet, ik2 } = AK;   // shared animation kit (foe-anim.js)
   const EMPTY = [], LISTS = [EMPTY, EMPTY, EMPTY, EMPTY];
   const lists = () => { LISTS[0] = A.cars || EMPTY; LISTS[1] = A.people || EMPTY; LISTS[2] = looseArr(); LISTS[3] = G.foes || EMPTY; return LISTS; };
   const hexOf = s => { const n = parseInt(String(s || '#ffffff').replace('#', ''), 16); return isNaN(n) ? 0xffffff : n; };
@@ -26,6 +27,7 @@
     mode: 'air', falling: false, P: null, boostK: 0, face: 0, bank: 0, turnRate: 0, lastHead: 0, brake: 0, hitStop: 0,
     landK: 0, hardT: 0, launchT: 0, launchW: 0, dodgeT: 0, dodgeDir: 0, dodgeCd: 0, combo: 0, comboT: 0, act: null, queue: 0,
     animT: 0, ph: 0, fl: 0, flv: 0, introT: 9, demoT: 3, accHex: 0xffffff, supH: 0, wasShow: true,
+    ko: null, idleT: 0, gest: null, skidT: 0, stagT: 0, wallT: 0, wallAir: false, wallX: 0, wallZ: 0, smashT: 0, combos: 0, rp: 0, rpv: 0, rr: 0, rrv: 0, rt: 0, rtv: 0, feet: AK.newFeet(),
     lean: new V3(), acc: new V3(), lastVel: new V3(), lastPos: new V3(1e9, 0, 0),
   });
 
@@ -103,6 +105,7 @@
     const list = !ex0 ? [] : Array.isArray(ex0) ? ex0 : ex0.isObject3D ? [ex0] : Object.values(ex0);
     for (const o of list) if (o && o.isObject3D) R.extras.push({ o, bx: o.rotation.x, bz: o.rotation.z, th: 0, thv: 0, ph: 0, phv: 0, k: 40 + rnd() * 20 });
     cs.th = cs.thv = cs.ph = cs.phv = 0;
+    R.legs = !!(jo[13] && jo[14] && jo[15] && jo[16]); R.D = AK.measure(md, R.h); hero.feet.on = false;
     R.ok = true;
   }
   function writeRig(F) {
@@ -137,107 +140,162 @@
 
   const M_UP = buf(); for (let j = 1; j <= 10; j++) M_UP.fill(1, j * 3, j * 3 + 3); M_UP[1] = .5; M_UP[PX + 1] = .6;
   const M_ALL = buf().fill(1);
+  // upper body with weight wu, hips and legs with weight wl
+  function mixW(o, a, b, wu, wl) { for (let i = 0; i < NC; i++) { const w = i < 3 || i >= 33 ? wl : wu; o[i] = a[i] + (b[i] - a[i]) * w; } }
 
   /* ---- static poses ---- */
-  const guard = (b, s) => arm(b, s, -.55, .16, .65, -2.05, .1);
-  const GUARD = make(b => { set(b, J.spine, .08); set(b, J.head, -.06); guard(b, 1); guard(b, -1); });
-  function punchKeys(kind, s) {
-    const Wb = buf(), Sb = buf();
-    if (kind === 'jab' || kind === 'cross') {
-      const c = kind === 'cross' ? 1.5 : 1;
-      set(Wb, J.spine, .08); set(Wb, J.chest, 0, s * .15 * c); set(Wb, J.head, -.06, -s * .1 * c);
-      arm(Wb, s, -.4, .12, .6, -2.25, .1); guard(Wb, -s);
-      set(Sb, J.hips, 0, -s * .1 * c); set(Sb, J.spine, .1 + .04 * c); set(Sb, J.chest, 0, -s * .32 * c); set(Sb, J.head, -.08, s * .25 * c);
-      arm(Sb, s, -1.52, -.12, .25, -.04, 0); arm(Sb, -s, -.65, .14, .7, -2.2, .1);
-    } else if (kind === 'hook') {
-      set(Wb, J.spine, .1); set(Wb, J.chest, 0, s * .4); set(Wb, J.head, -.06, -s * .3);
-      arm(Wb, s, -.9, 1.0, 1.4, -1.7, 0); guard(Wb, -s);
-      set(Sb, J.hips, 0, -s * .25); set(Sb, J.spine, .14); set(Sb, J.chest, 0, -s * .6); set(Sb, J.head, -.08, s * .45);
-      arm(Sb, s, -1.45, .72, 1.5, -1.55, 0); arm(Sb, -s, -.6, .12, .7, -2.2, .1);
-    } else if (kind === 'upper') {
-      set(Wb, J.spine, .38); set(Wb, J.chest, 0, s * .3); set(Wb, J.head, -.25); hpos(Wb, 0, -.2, 0);
-      arm(Wb, s, .35, .25, .3, -1.65, .2); guard(Wb, -s);
-      set(Sb, J.hips, 0, -s * .15); set(Sb, J.spine, -.18); set(Sb, J.chest, 0, -s * .45); set(Sb, J.head, -.25, s * .2); hpos(Sb, 0, .06, 0);
-      arm(Sb, s, -2.35, .1, .4, -1.45, 0); guard(Sb, -s);
-    } else { // flying superman punch (flight frame: +Y is the direction of travel)
-      for (const b of [Wb, Sb]) { set(b, J.neck, -.5); set(b, J.head, -.42); leg(b, 1, .02, .03, 0, .3, .7); leg(b, -1, -.02, .03, 0, .08, .72); }
-      set(Wb, J.chest, 0, .25); arm(Wb, -1, .35, .15, .3, -1.7, 0); arm(Wb, 1, .1, .15, .2, -.2, .1);
-      set(Sb, J.chest, 0, -.2); arm(Sb, -1, -3.08, .03, .2, -.02, 0); arm(Sb, 1, .15, .1, .2, -.15, .1);
-    }
-    return [Wb, Sb];
+  const guard = (b, s) => arm(b, s, s > 0 ? -.95 : -.62, .2, .28, s > 0 ? -1.75 : -2.15, .05);
+  // turn the body: yaw of hips and chest (+ = to the left), the head keeps looking ahead
+  function turn(b, h, c, px, look) { b[1] = h; b[J.chest * 3 + 1] = c; b[J.spine * 3] = px; b[J.head * 3] = -px * .5; b[J.neck * 3 + 1] = -(h + c) * .4; b[J.head * 3 + 1] = -(h + c) * .5 + (look || 0); }
+  const GUARD = make(b => { hpos(b, 0, -.085, 0); turn(b, -.4, -.08, .1); guard(b, 1); guard(b, -1); plant(b, 1, .13, .25, .1); plant(b, -1, .16, -.25, .7); });
+  // the same key for a fighter in the air: upper body kept, legs trail (wind-up) or whip through (strike)
+  function airify(b, strike, kick) {
+    const o = b.slice(); o[PX] = 0; o[PX + 1] = strike ? .04 : 0; o[PX + 2] = 0; o[1] *= .8;
+    if (kick) return o;
+    if (strike) { leg(o, 1, .3, .08, 0, .75, .5); leg(o, -1, -.25, .08, 0, .95, .5); } else { leg(o, 1, -.75, .08, 0, 1.15, .4); leg(o, -1, .35, .1, 0, .7, .5); }
+    return o;
   }
-  // combo: right jab → left cross → right hook → left uppercut (finisher)
-  const PUNCH = [
-    { kind: 'jab', side: -1, tm: [.06, .06, .05, .16] }, { kind: 'cross', side: 1, tm: [.08, .07, .05, .2] },
-    { kind: 'hook', side: -1, tm: [.1, .08, .06, .24] }, { kind: 'upper', side: 1, tm: [.13, .09, .1, .3], fin: true, up: true },
-  ];
-  PUNCH.forEach(p => { [p.W, p.S] = punchKeys(p.kind, p.side); });
-  const FLYP = { kind: 'flyp', side: -1, tm: [.08, .07, .1, .2], fin: true };
-  [FLYP.W, FLYP.S] = punchKeys('flyp', -1);
-
-  // weapon combo (great axe in the right hand): cleave → backhand → cleave → overhead chop
-  function axeKeys(kind) {
-    const Wb = buf(), Sb = buf();
-    if (kind === 'chop') {
-      set(Wb, J.spine, -.3); set(Wb, J.chest, -.15); both(arm, Wb, -2.9, .15, 1.1, -1.1, -.3);
-      set(Sb, J.spine, .55); set(Sb, J.chest, .2); set(Sb, J.head, -.35); both(arm, Sb, -.95, .05, .8, -.2, .1); hpos(Sb, 0, -.22, 0);
-    } else {
-      const d = kind === 'cleave' ? 1 : -1;   // 1: right to left, −1: back again
-      set(Wb, J.hips, 0, -d * .3); set(Wb, J.spine, .12); set(Wb, J.chest, 0, -d * .75); set(Wb, J.head, -.06, d * .7);
-      arm(Wb, -1, -1.3, d > 0 ? 1.25 : -.7, .4, -.5, 0); arm(Wb, 1, -.5, .4, .6, -1.5, .1);
-      set(Sb, J.hips, 0, d * .35); set(Sb, J.spine, .2); set(Sb, J.chest, 0, d * .85); set(Sb, J.head, -.08, -d * .8);
-      arm(Sb, -1, -1.4, d > 0 ? -.6 : 1.1, .3, -.12, 0); arm(Sb, 1, .3, .7, .4, -.7, .1);
-    }
-    return [Wb, Sb];
-  }
-  const AXE = [
-    { kind: 'cleave', side: -1, tm: [.12, .1, .05, .2] }, { kind: 'back', side: -1, tm: [.1, .1, .05, .2] },
-    { kind: 'cleave', side: -1, tm: [.12, .1, .05, .22] }, { kind: 'chop', side: -1, tm: [.2, .1, .12, .3], fin: true },
-  ];
-  AXE.forEach(p => { [p.W, p.S] = axeKeys(p.kind); });
-  // casting poses: [wind-up, release]
-  const CAST = {
-    thrust: [make(b => { set(b, J.spine, -.06); set(b, J.chest, 0, -.45); set(b, J.head, 0, .4); arm(b, -1, .5, .35, .6, -1.9, -.4); arm(b, 1, -1.0, .1, .4, -.7, 0); }),
-      make(b => { set(b, J.spine, .14); set(b, J.chest, 0, .4); set(b, J.head, -.05, -.35); arm(b, -1, -1.52, 0, .2, -.05, -1.1); arm(b, 1, .3, .3, .4, -1.0, .1); })],
-    over: [TWO(-2.95, -.7, -.32), TWO(-1.0, -.15, .5)],
-    raise: [make(b => { set(b, J.spine, .15); set(b, J.head, .1); both(arm, b, -.3, .2, .6, -1.6, 0); }), make(b => { set(b, J.spine, -.18); set(b, J.head, -.3); both(arm, b, -2.7, .55, .2, -.25, -.3); })],
-    spread: [make(b => { set(b, J.spine, .4); set(b, J.head, .15); both(arm, b, -1.1, -.25, 1.1, -1.9, .3); }), make(b => { set(b, J.spine, -.25); set(b, J.chest, -.2); set(b, J.head, -.3); both(arm, b, -.35, 1.35, .1, -.35, -.2); })],
-    hurl: [make(b => { set(b, J.spine, -.12); set(b, J.chest, 0, -.7); set(b, J.head, 0, .6); arm(b, -1, -2.5, .7, .2, -1.4, 0); arm(b, 1, -1.2, .2, .3, -.3, 0); }),
-      make(b => { set(b, J.spine, .35); set(b, J.chest, 0, .55); set(b, J.head, -.2, -.45); arm(b, -1, -1.35, -.15, .2, -.1, 0); arm(b, 1, .5, .35, .3, -.6, .1); })],
-    spin: [make(b => { set(b, J.spine, .15); arm(b, -1, -1.45, 1.1, .2, -.1, 0); arm(b, 1, -.4, 1.0, .3, -.5, 0); both(leg, b, -.35, .22, 0, .6, -.2); hpos(b, 0, -.18, 0); })],
+  // [wind-up, strike, follow-through]; every blow is driven from the feet: the rear heel lifts, the hips lead, the fist arrives last
+  const BLOWS = {
+    jab: [b => { hpos(b, 0, -.1, -.04); turn(b, -.3, .12, .06); arm(b, 1, -.75, .2, .3, -2.1, .05); guard(b, -1); plant(b, 1, .13, .26, .1); plant(b, -1, .16, -.25, .7); },
+      b => { hpos(b, 0, -.12, .1); turn(b, -.62, -.34, .14); arm(b, 1, -1.5, -.02, .2, -.05, 0); guard(b, -1); plant(b, 1, .13, .4, .1); plant(b, -1, .16, -.24, .6, .35, .04); }],
+    cross: [b => { hpos(b, -.03, -.12, -.07); turn(b, -.62, -.28, .06); arm(b, -1, -.3, .3, .4, -2.25, .05); arm(b, 1, -1.05, .15, .3, -1.5, .05); plant(b, 1, .13, .3, .1); plant(b, -1, .16, -.27, .8); },
+      b => { hpos(b, .04, -.15, .16); turn(b, .42, .5, .2); arm(b, -1, -1.5, -.08, .2, -.03, 0); arm(b, 1, -.75, .22, .3, -2.2, .05); plant(b, 1, .14, .34, .1); plant(b, -1, .14, -.24, .05, .6, .085); }],
+    hook: [b => { hpos(b, .05, -.15, 0); turn(b, .35, .32, .14); arm(b, 1, -.75, .95, 1.1, -1.6, 0); guard(b, -1); plant(b, 1, .15, .28, .2); plant(b, -1, .16, -.24, .5); },
+      b => { hpos(b, -.02, -.13, .1); turn(b, -.72, -.62, .16); arm(b, 1, -1.5, .42, 1.45, -1.45, 0); arm(b, -1, -.5, .2, .3, -2.2, .05); plant(b, 1, .14, .3, -.7, .55, .08); plant(b, -1, .17, -.22, .8); }],
+    upper: [b => { hpos(b, -.05, -.34, -.03); turn(b, -.62, -.3, .42, .1); arm(b, -1, .3, .3, .2, -1.35, .1); guard(b, 1); plant(b, 1, .15, .28, .1); plant(b, -1, .18, -.25, .7); },
+      b => { hpos(b, .03, .01, .16); turn(b, .5, .42, -.16); set(b, J.head, -.32, -.35); arm(b, -1, -2.55, .02, .25, -.95, 0); arm(b, 1, .1, .35, .3, -1.7, .05); plant(b, 1, .13, .26, .1, .3, .05); plant(b, -1, .14, -.16, .1, .75, .13); },
+      b => { hpos(b, .04, .02, .18); turn(b, .62, .5, -.24); set(b, J.head, -.4, -.4); arm(b, -1, -2.95, .05, .25, -.45, 0); arm(b, 1, .3, .4, .3, -1.4, .05); plant(b, 1, .13, .26, .1, .3, .05); plant(b, -1, .14, -.14, .1, .8, .14); }],
+    body: [b => { hpos(b, -.05, -.2, -.05); turn(b, -.7, -.35, .2); arm(b, -1, .1, .35, .3, -1.95, .05); arm(b, 1, -1.05, .15, .3, -1.6, .05); plant(b, 1, .15, .32, .1); plant(b, -1, .18, -.28, .8); },
+      b => { hpos(b, .05, -.31, .2); turn(b, .5, .42, .42); arm(b, -1, -1.42, .02, .2, -.25, 0); guard(b, 1); plant(b, 1, .15, .4, .1); plant(b, -1, .15, -.3, .1, .65, .09); }],
+    elbow: [b => { hpos(b, .04, -.13, -.02); turn(b, .3, .3, .1); arm(b, 1, -.9, .8, .9, -2.3, 0); guard(b, -1); plant(b, 1, .15, .28, .2); plant(b, -1, .16, -.24, .5); },
+      b => { hpos(b, -.02, -.14, .18); turn(b, -.85, -.6, .18); arm(b, 1, -1.62, .55, 1.2, -2.45, 0); arm(b, -1, -.4, .25, .3, -2.1, .05); plant(b, 1, .13, .42, -.4, .3, .04); plant(b, -1, .17, -.2, .8); }],
+    knee: [b => { hpos(b, 0, -.12, -.06); turn(b, -.35, -.1, .05); both(arm, b, -1.55, .3, .4, -.75, -.2); plant(b, 1, .12, .24, .1); plant(b, -1, .16, -.3, .5, .3, .04); },
+      b => { hpos(b, .06, .0, .2); turn(b, .3, .1, .22); set(b, 0, -.16, .3); both(arm, b, -.75, .15, .5, -1.75, .1); leg(b, -1, -1.72, -.05, 0, 2.1, .55); plant(b, 1, .1, .16, .4, .4, .06); }],
+    kick: [b => { hpos(b, .04, -.14, 0); turn(b, -.75, -.4, .1); arm(b, 1, -1.1, .35, .3, -1.2, .05); arm(b, -1, -.3, .6, .3, -1.6, .05); plant(b, 1, .1, .2, .5); plant(b, -1, .16, -.32, .7, .4, .05); },
+      b => { hpos(b, .06, -.02, .1); set(b, 0, -.12, 1.15, -.5); set(b, J.spine, .05, 0, -.12); set(b, J.chest, 0, -.45, .1); set(b, J.head, 0, -.6, .3); arm(b, 1, -.9, .5, .4, -1.8, .05); arm(b, -1, .5, .65, .2, -.45, 0); leg(b, -1, -.22, 1.32, -.2, .06, .55); plant(b, 1, .06, .06, 1.7, .25, .03); },
+      b => { hpos(b, .06, -.05, .06); set(b, 0, -.05, 1.75, -.4); set(b, J.spine, .1, .1, -.08); set(b, J.chest, 0, -.3); set(b, J.head, 0, -.9, .2); arm(b, 1, -.8, .5, .4, -1.8, .05); arm(b, -1, .3, .8, .2, -.8, 0); leg(b, -1, -.5, 1.0, -.2, .75, .5); plant(b, 1, .06, .06, 2.0, .2, .03); }],
+    back: [b => { hpos(b, .04, -.12, -.02); turn(b, .55, .42, .1); arm(b, -1, -1.35, -.45, .5, -2.1, .05); guard(b, 1); plant(b, 1, .15, .26, .2); plant(b, -1, .16, -.24, .4); },
+      b => { hpos(b, -.02, -.12, .12); turn(b, -.45, -.5, .12, .2); arm(b, -1, -1.4, .95, .1, -.12, 0); arm(b, 1, -.4, .3, .3, -1.9, .05); plant(b, 1, .14, .32, .1); plant(b, -1, .17, -.2, 1.0, .2, .03); }],
+    hammer: [b => { hpos(b, 0, .02, -.05); turn(b, 0, 0, -.32); set(b, J.chest, -.2); set(b, J.head, .1); both(arm, b, -2.95, -.02, .55, -1.15, 0); plant(b, 1, .15, .2, .1, .3, .05); plant(b, -1, .16, -.18, .3, .55, .09); },
+      b => { hpos(b, 0, -.36, .1); turn(b, 0, 0, .5); set(b, 0, .3); set(b, J.chest, .2); set(b, J.head, -.4); both(arm, b, -1.0, -.12, .5, -.18, 0); plant(b, 1, .17, .36, .15); plant(b, -1, .18, -.26, .4, .6, .09); }],
   };
-  CAST.spin[1] = CAST.spin[0];
-  function TWO(x, el, sp) { return make(b => { set(b, J.spine, sp); set(b, J.chest, sp * .4); set(b, J.head, -sp * .5); both(arm, b, x, .2, 1.0, el, 0); }); }
+  // timing by place in the combo: wind-up, strike, follow-through, recovery (the last blow is the finisher)
+  const TM = [[.06, .06, .05, .16], [.08, .07, .05, .2], [.1, .08, .06, .24], [.13, .09, .1, .3]];
+  function blow(kind, tm, x) {
+    const K3 = BLOWS[kind].map(make); if (!K3[2]) K3[2] = make(b => { b.set(K3[1]); for (const i of [1, 7]) b[i] *= 1.25; b[3] *= 1.15; b[PX + 2] += .02; });
+    const kk = kind === 'kick' || kind === 'knee';
+    return Object.assign({ kind, tm, W: K3[0], S: K3[1], F: K3[2], Wa: airify(K3[0], false), Sa: airify(K3[1], true, kk), Fa: airify(K3[2], true, kk) }, x);
+  }
+  const combo = (a, b, c, d) => [blow(a, TM[0]), blow(b, TM[1]), blow(c, TM[2]), blow(d, TM[3], { fin: true, up: true })];
+  const COMBOS = [combo('jab', 'cross', 'hook', 'upper'), combo('body', 'elbow', 'knee', 'kick'), combo('jab', 'back', 'cross', 'hammer')];
+  const COMBOS_BRUTE = [combo('cross', 'hook', 'body', 'hammer'), combo('back', 'elbow', 'knee', 'upper'), combo('body', 'hook', 'cross', 'hammer')];
+  const FLYP = (() => { // flying superman punch (flight frame: +Y is the direction of travel)
+    const f = b => { set(b, J.neck, -.5); set(b, J.head, -.42); };
+    const Wb = make(b => { f(b); leg(b, 1, -.35, .05, 0, .8, .7); leg(b, -1, .05, .03, 0, .15, .72); set(b, 1, 0, -.15); set(b, J.chest, 0, -.4); arm(b, -1, .55, .25, .3, -1.9, 0); arm(b, 1, -2.7, .12, .2, -.3, .1); });
+    const Sb = make(b => { f(b); leg(b, 1, .05, .03, 0, .1, .75); leg(b, -1, -.05, .03, 0, .3, .72); set(b, 1, .02, .15); set(b, J.chest, 0, .42); arm(b, -1, -3.08, .0, .2, -.02, 0); arm(b, 1, .2, .15, .2, -.55, .1); });
+    return { kind: 'flyp', tm: [.08, .07, .1, .2], fin: true, W: Wb, S: Sb, F: Sb };
+  })();
+  // weapon combo (great axe, both hands on the haft): cleave → backhand → rising cut → overhead chop
+  const AXES = {
+    cleave: [b => { hpos(b, -.05, -.14, -.05); turn(b, -.7, -.55, .06); arm(b, -1, -1.35, 1.2, .3, -.75, 0); arm(b, 1, -1.35, -.35, .4, -.8, 0); plant(b, 1, .18, .26, .2); plant(b, -1, .22, -.3, .8); },
+      b => { hpos(b, .06, -.2, .14); turn(b, .4, .55, .24); arm(b, -1, -1.4, -.2, .2, -.15, 0); arm(b, 1, -1.0, .25, .5, -1.2, 0); plant(b, 1, .18, .42, .2); plant(b, -1, .2, -.28, .2, .5, .07); },
+      b => { hpos(b, .07, -.19, .12); turn(b, .7, .75, .22); arm(b, -1, -1.25, -.45, .2, -.3, 0); arm(b, 1, -.6, .4, .5, -1.3, 0); plant(b, 1, .18, .42, .2); plant(b, -1, .2, -.26, .1, .6, .08); }],
+    back: [b => { hpos(b, .06, -.16, 0); turn(b, .75, .72, .18); arm(b, -1, -1.25, -.5, .3, -.7, 0); arm(b, 1, -.6, .4, .5, -1.4, 0); plant(b, 1, .18, .34, .2); plant(b, -1, .2, -.26, .2, .4, .05); },
+      b => { hpos(b, -.05, -.18, .1); turn(b, -.5, -.45, .16); arm(b, -1, -1.42, .75, .2, -.12, 0); arm(b, 1, -1.2, -.2, .4, -.9, 0); plant(b, 1, .18, .3, .1); plant(b, -1, .24, -.26, .9); },
+      b => { hpos(b, -.06, -.17, .08); turn(b, -.75, -.65, .12); arm(b, -1, -1.35, 1.15, .2, -.3, 0); arm(b, 1, -1.2, -.3, .4, -1.0, 0); plant(b, 1, .18, .3, .1); plant(b, -1, .24, -.26, .9); }],
+    rise: [b => { hpos(b, -.06, -.34, -.04); turn(b, -.75, -.5, .4); arm(b, -1, .15, .7, .2, -.35, 0); arm(b, 1, -.55, -.1, .4, -.6, 0); plant(b, 1, .18, .3, .2); plant(b, -1, .24, -.28, .9); },
+      b => { hpos(b, .05, -.02, .1); turn(b, .35, .3, -.08); arm(b, -1, -2.3, .1, .3, -.25, 0); arm(b, 1, -2.0, .2, .4, -.8, 0); plant(b, 1, .17, .32, .2); plant(b, -1, .2, -.24, .3, .6, .08); },
+      b => { hpos(b, .06, 0, .1); turn(b, .55, .4, -.2); arm(b, -1, -2.85, .1, .3, -.4, 0); arm(b, 1, -2.4, .2, .4, -.9, 0); plant(b, 1, .17, .32, .2); plant(b, -1, .2, -.24, .3, .6, .08); }],
+    chop: [b => { hpos(b, 0, .02, -.06); set(b, J.spine, -.3); set(b, J.chest, -.2); set(b, J.head, .15); arm(b, -1, -2.95, .1, .4, -1.2, -.2); arm(b, 1, -2.8, .1, .5, -1.3, 0); plant(b, 1, .18, .22, .2, .3, .05); plant(b, -1, .2, -.2, .4, .55, .09); },
+      b => { hpos(b, 0, -.42, .12); set(b, 0, .32); set(b, J.spine, .5); set(b, J.chest, .2); set(b, J.head, -.5); arm(b, -1, -1.05, -.05, .4, -.15, .1); arm(b, 1, -.95, .0, .5, -.35, 0); plant(b, 1, .2, .42, .2); plant(b, -1, .22, -.28, .4, .6, .09); }],
+  };
+  const axe = (kind, tm, fin) => { const K3 = AXES[kind].map(make); if (!K3[2]) K3[2] = K3[1]; return { kind, tm, fin, W: K3[0], S: K3[1], F: K3[2], Wa: airify(K3[0], false), Sa: airify(K3[1], true), Fa: airify(K3[2], true) }; };
+  const AXE = [axe('cleave', [.12, .1, .05, .2]), axe('back', [.1, .1, .05, .2]), axe('rise', [.12, .1, .05, .22]), axe('chop', [.2, .1, .12, .3], true)];
+  // casting poses: [wind-up, release], braced on the ground, trailing legs in the air
+  const wide = (b, z, x) => { plant(b, 1, x || .2, z == null ? .12 : z, .3); plant(b, -1, x || .2, -(z == null ? .12 : z), .5); };
+  const CAST = {
+    thrust: [b => { hpos(b, -.03, -.14, -.08); turn(b, -.6, -.45, -.02); arm(b, -1, .45, .35, .6, -1.9, -.4); arm(b, 1, -1.15, .1, .4, -.6, -.5); wide(b, .26, .16); },
+      b => { hpos(b, .03, -.2, .15); turn(b, .25, .42, .18); arm(b, -1, -1.5, .0, .2, -.05, -1.1); arm(b, 1, .35, .4, .4, -1.0, .1); plant(b, 1, .17, .42, .2); plant(b, -1, .18, -.34, .4, .4, .05); }],
+    over: [b => { hpos(b, 0, -.02, -.06); set(b, J.spine, -.28); set(b, J.chest, -.16); set(b, J.head, .14); both(arm, b, -2.95, .2, 1.0, -.7, 0); wide(b, .18, .19); },
+      b => { hpos(b, 0, -.3, .08); set(b, 0, .2); set(b, J.spine, .42); set(b, J.chest, .18); set(b, J.head, -.35); both(arm, b, -1.0, .15, 1.0, -.15, 0); plant(b, 1, .2, .34, .2); plant(b, -1, .2, -.24, .4, .5, .07); }],
+    raise: [b => { hpos(b, 0, -.24, 0); set(b, 0, .1); set(b, J.spine, .28); set(b, J.head, .05); both(arm, b, -.3, .2, .6, -1.6, 0); wide(b, .06, .22); },
+      b => { hpos(b, 0, .0, 0); set(b, J.spine, -.18); set(b, J.chest, -.08); set(b, J.head, -.32); both(arm, b, -2.7, .5, .2, -.25, -.3); wide(b, .08, .2); }],
+    spread: [b => { hpos(b, 0, -.24, 0); set(b, 0, .12); set(b, J.spine, .4); set(b, J.head, .15); both(arm, b, -1.0, -.12, .9, -1.9, .3); wide(b, .06, .2); },
+      b => { hpos(b, 0, -.08, 0); set(b, J.spine, -.22); set(b, J.chest, -.2); set(b, J.head, -.3); both(arm, b, -.35, 1.3, .1, -.35, -.2); wide(b, .1, .27); }],
+    hurl: [b => { hpos(b, -.05, -.12, -.1); turn(b, -.6, -.6, -.05); arm(b, -1, -2.4, .7, .2, -1.4, 0); arm(b, 1, -1.25, .2, .3, -.3, 0); plant(b, 1, .16, .3, .1, -.2, .03); plant(b, -1, .18, -.3, .8); },
+      b => { hpos(b, .04, -.22, .17); turn(b, .45, .5, .36); arm(b, -1, -1.35, -.12, .2, -.1, 0); arm(b, 1, .5, .4, .3, -.7, .1); plant(b, 1, .17, .42, .1); plant(b, -1, .16, -.32, .2, .65, .1); }],
+    spin: [b => { hpos(b, 0, -.18, 0); set(b, 0, .08); set(b, J.spine, .14); set(b, J.head, -.1); arm(b, -1, -1.45, 1.1, .2, -.1, 0); arm(b, 1, -1.2, -.35, .4, -.7, 0); wide(b, .16, .24); }],
+  };
+  const CASTA = {};
+  for (const k in CAST) { CAST[k] = CAST[k].map(make); if (!CAST[k][1]) CAST[k][1] = CAST[k][0]; CASTA[k] = [airify(CAST[k][0], false), airify(CAST[k][1], true)]; }
   // play a casting pose; fn runs at the release frame, the pose is then held for `hold` seconds
   function cast(kind, fn, o = {}) {
-    const H = hero, k = 1 / H.P.rate, c = CAST[kind];
-    const a = newAct('cast', [GUARD, c[0], c[1], c[1], GUARD], [(o.wind || .14) * k, .08 * k, o.hold || .16, .22], [0, 1, 2, 0], M_UP, 2);
+    const H = hero, k = 1 / H.P.rate, c = (H.mode === 'ground' ? CAST : CASTA)[kind];
+    const a = newAct('cast', [snapF(), c[0], c[1], c[1], GUARD], [(o.wind || .14) * k, .08 * k, o.hold || .16, .22], [0, 1, 2, 0], M_UP, 2);
     a.yaw = o.free ? null : Math.atan2(camF.x, camF.z); a.track = !!o.track; a.onImpact = fn; H.act = a; H.queue = 0;
     return a;
   }
 
-  const CARRY_B = make(b => { set(b, J.spine, -.04); set(b, J.chest, -.06); set(b, J.head, -.08); both(arm, b, -2.75, .45, 1.4, -.75, -.3); });
-  const TW_B = make(b => { set(b, J.spine, -.32); set(b, J.chest, -.2); set(b, J.head, .1); both(arm, b, -3.05, .35, 1.3, -1.25, -.4); hpos(b, 0, -.05, 0); });
-  const TR_B = make(b => { set(b, J.spine, .42); set(b, J.chest, .2); set(b, J.head, -.25); both(arm, b, -1.15, .25, .9, -.12, .1); hpos(b, 0, -.08, 0); });
-  const TF_B = make(b => { set(b, J.spine, .3); set(b, J.chest, .1); set(b, J.head, -.15); both(arm, b, -.7, .25, .6, -.3, .1); });
+  /* ---- lifting, carrying, throwing ---- */
+  const CARRY_B = make(b => { hpos(b, 0, -.05, 0); set(b, J.spine, -.05); set(b, J.chest, -.06); set(b, J.head, -.1); both(arm, b, -2.75, .4, 1.2, -.7, -.3); wide(b, .06, .2); });
+  const CLEAN_B = make(b => { hpos(b, 0, -.3, -.02); set(b, 0, -.06); set(b, J.spine, -.08); set(b, J.chest, -.08); set(b, J.head, -.25); both(arm, b, -1.5, .4, .8, -1.95, -.6); wide(b, .1, .23); });
+  const TW_B = make(b => { hpos(b, 0, -.14, -.12); set(b, 0, -.12); set(b, J.spine, -.3); set(b, J.chest, -.18); set(b, J.head, .2); both(arm, b, -3.0, .35, 1.2, -1.2, -.4); plant(b, 1, .18, .26, .2, -.15, .02); plant(b, -1, .2, -.3, .5); });
+  const TR_B = make(b => { hpos(b, 0, -.24, .18); set(b, 0, .2); set(b, J.spine, .4); set(b, J.chest, .2); set(b, J.head, -.4); both(arm, b, -1.45, .22, .8, -.1, .1); plant(b, 1, .19, .44, .2); plant(b, -1, .19, -.32, .4, .65, .1); });
+  const TF_B = make(b => { hpos(b, 0, -.22, .16); set(b, 0, .15); set(b, J.spine, .34); set(b, J.chest, .1); set(b, J.head, -.25); both(arm, b, -.7, .25, .6, -.3, .1); plant(b, 1, .19, .44, .2); plant(b, -1, .19, -.32, .4, .5, .07); });
   // people are carried in the right hand (props.js holds them at rig.handR); C = carrying side
   const PC = -1;
-  const CARRY_P = make(b => { set(b, J.spine, .02); set(b, J.chest, 0, -PC * .08); arm(b, PC, -.75, .3, .9, -1.45, .2); arm(b, -PC, .05, .14, .3, -.3, .1); });
-  const TW_P = make(b => { set(b, J.spine, -.05); set(b, J.chest, 0, PC * .5); set(b, J.head, 0, -PC * .4); arm(b, PC, .55, .55, .2, -.65, .3); arm(b, -PC, -.6, .3, .5, -.9, .1); });
-  const TR_P = make(b => { set(b, J.spine, .18); set(b, J.chest, 0, -PC * .45); set(b, J.head, 0, PC * .3); arm(b, PC, -1.65, -.05, .2, -.1, 0); arm(b, -PC, .25, .25, .3, -.4, .1); });
-  const TF_P = make(b => { set(b, J.spine, .12); set(b, J.chest, 0, -PC * .3); arm(b, PC, -1.0, -.25, .3, -.3, .1); arm(b, -PC, .15, .2, .3, -.35, .1); });
-  const REACH_B = make(b => { set(b, J.spine, .55); set(b, J.chest, .1); set(b, J.head, -.4); both(arm, b, -1.0, .3, .6, -.25, .1); hpos(b, 0, -.25, 0); });
-  const REACH_P = make(b => { set(b, J.spine, .25); set(b, J.head, -.2); arm(b, PC, -1.1, .15, .4, -.3, 0); arm(b, -PC, .05, .15, .3, -.3, .1); });
-  const STOMP_UP = make(b => { set(b, J.spine, -.06); set(b, J.head, -.05); leg(b, -1, -1.35, .1, 0, 1.75, .25); leg(b, 1, 0, .08, -.1, .08, 0); both(arm, b, -.35, .7, .3, -.85, .1); });
-  const STOMP_DN = make(b => { set(b, J.spine, .35); set(b, J.head, -.3); leg(b, -1, -.55, .15, 0, .9, -.35); leg(b, 1, -.4, .14, -.1, .85, -.4); both(arm, b, .12, .5, .3, -.5, .1); hpos(b, 0, -.3, 0); });
-  // whole-body states
-  const FALLP = make(b => { set(b, J.spine, -.15); set(b, J.head, -.2); both(arm, b, -1.2, 1.0, .3, -.6, 0); leg(b, 1, -.3, .1, 0, .9, .3); leg(b, -1, .15, .1, 0, .5, .3); });
-  const BRAKE = make(b => { set(b, J.spine, -.25); set(b, J.chest, -.1); set(b, J.head, .2); both(arm, b, -.9, .9, .2, -.35, -.4); both(leg, b, -.75, .1, 0, .55, .2); });
-  const LAUNCH = make(b => { set(b, J.spine, -.1); set(b, J.head, -.25); arm(b, -1, -2.95, .08, .3, -.08, 0); arm(b, 1, .3, .22, .2, -.25, .2); leg(b, 1, .05, .04, 0, .25, .7); leg(b, -1, -.05, .03, 0, .05, .7); });
+  const CARRY_P = make(b => { set(b, J.spine, .02); set(b, J.chest, 0, -PC * .08); arm(b, PC, -1.15, .3, .5, -1.1, .2); arm(b, -PC, .05, .16, .3, -.35, .1); wide(b, .06, .16); });
+  const TW_P = make(b => { hpos(b, -.03, -.1, -.08); turn(b, -.45, -.45, -.04); arm(b, PC, .3, .8, .2, -.75, .3); arm(b, -PC, -1.0, .25, .5, -.7, .1); plant(b, 1, .15, .3, .1, -.2, .03); plant(b, -1, .17, -.28, .7); });
+  const TR_P = make(b => { hpos(b, .03, -.16, .15); turn(b, .35, .4, .26); arm(b, PC, -1.65, -.05, .2, -.1, 0); arm(b, -PC, .35, .3, .3, -.6, .1); plant(b, 1, .16, .4, .1); plant(b, -1, .15, -.3, .2, .6, .09); });
+  const TF_P = make(b => { hpos(b, .03, -.14, .14); turn(b, .45, .4, .22); arm(b, PC, -1.0, -.25, .3, -.3, .1); arm(b, -PC, .25, .25, .3, -.5, .1); plant(b, 1, .16, .4, .1); plant(b, -1, .15, -.3, .2, .5, .07); });
+  const REACH_B = make(b => { hpos(b, 0, -.44, -.12); set(b, 0, .38); set(b, J.spine, .42); set(b, J.chest, .12); set(b, J.head, -.5); both(arm, b, -1.25, .28, .5, -.2, .1); wide(b, .1, .25); });
+  const REACH_P = make(b => { hpos(b, 0, -.16, .06); set(b, 0, .12); set(b, J.spine, .24); set(b, J.head, -.2); arm(b, PC, -1.25, .12, .4, -.25, 0); arm(b, -PC, .2, .25, .3, -.5, .1); wide(b, .2, .16); });
+  const STRAIN = make(b => { hpos(b, 0, -.1, 0); set(b, 0, -.02); set(b, J.spine, .1); set(b, J.chest, .08); set(b, J.neck, .1); set(b, J.head, .12); both(arm, b, .12, .12, .1, -.5, .1); both(leg, b, -.32, .03, 0, .6, -.28); });
+  const GUARD_A = airify(GUARD, false);
+  const THROWA = { TW_B: airify(TW_B, false), TR_B: airify(TR_B, true), TF_B: airify(TF_B, true), TW_P: airify(TW_P, false), TR_P: airify(TR_P, true), TF_P: airify(TF_P, true) };
+  const STOMP_UP = make(b => { hpos(b, .07, -.02, -.02); set(b, 0, -.08, 0, -.06); set(b, J.spine, -.1); set(b, J.head, .1); both(arm, b, -.6, .85, .3, -.95, .1); plant(b, 1, .08, 0, .2); leg(b, -1, -1.65, .12, 0, 1.75, .15); });
+  const STOMP_DN = make(b => { hpos(b, -.03, -.36, .04); set(b, 0, .2); set(b, J.spine, .36); set(b, J.chest, .1); set(b, J.head, -.35); both(arm, b, .25, .6, .3, -.45, .1); plant(b, 1, .22, -.1, .4); plant(b, -1, .2, .24, .3); });
+  /* ---- whole-body states ---- */
+  const FALLP = make(b => { set(b, 0, .06); set(b, J.spine, -.12); set(b, J.head, -.12); arm(b, 1, -1.0, 1.15, .3, -.7, 0); arm(b, -1, -1.35, .9, .3, -.6, 0); leg(b, 1, -.65, .12, 0, 1.05, .35); leg(b, -1, .1, .12, 0, .55, .4); });
+  const BRAKE = make(b => { set(b, 0, -.12); set(b, J.spine, -.2); set(b, J.chest, -.1); set(b, J.head, .25); arm(b, 1, -1.05, .85, .2, -.4, -.9); arm(b, -1, -.8, 1.0, .2, -.35, -.9); leg(b, 1, -.95, .1, 0, .75, .1); leg(b, -1, -.45, .1, 0, .5, .2); });
+  const LAUNCH = make(b => { set(b, J.spine, -.12); set(b, J.chest, 0, .2); set(b, J.head, -.4, -.1); arm(b, -1, -2.95, .05, .3, -.05, 0); arm(b, 1, .35, .25, .2, -.45, .2); leg(b, 1, -.45, .05, 0, .95, .6); leg(b, -1, .05, .03, 0, .05, .7); });
+  const LEAPU = make(b => { set(b, 0, .12); set(b, J.spine, .05); set(b, J.head, -.35); arm(b, -1, .55, .55, .2, -.55, 0); arm(b, 1, -1.9, .45, .3, -.6, 0); leg(b, 1, -1.25, .12, 0, 1.5, .4); leg(b, -1, .25, .08, 0, .35, .75); });
+  const LEAPD = make(b => { set(b, 0, .1); set(b, J.spine, -.28); set(b, J.chest, -.15); set(b, J.head, .1); arm(b, -1, -2.7, .2, .4, -1.0, -.2); arm(b, 1, -2.45, .1, .5, -1.1, 0); leg(b, 1, -.75, .18, 0, 1.0, .2); leg(b, -1, -.3, .18, 0, 1.15, .4); });
   const DASH = make(b => { set(b, J.spine, -.05); set(b, J.neck, -.5); set(b, J.head, -.45); arm(b, -1, -3.08, .05, .3, -.02, 0); arm(b, 1, -2.85, .12, .3, -.35, 0); leg(b, 1, 0, .02, 0, .15, .75); leg(b, -1, 0, .02, 0, .05, .75); });
-  const SLAMP = make(b => { set(b, J.spine, -.12); set(b, J.head, .15); both(arm, b, -2.95, .22, 1.2, -.55, .2); both(leg, b, -1.05, .12, 0, 1.75, .45); });
-  const HERO = make(b => { hpos(b, 0, -.48, 0); set(b, J.spine, .55); set(b, J.chest, .1); set(b, J.head, -.55); leg(b, 1, -1.35, .12, 0, 1.55, -.45); leg(b, -1, .25, .1, 0, 1.95, .4); arm(b, -1, -.45, .05, .3, -.1, 0); arm(b, 1, .55, .55, .2, -.35, .2); });
-  const CROUCH = make(b => { hpos(b, 0, -.22, 0); both(leg, b, -.72, .05, 0, 1.3, -.55); set(b, J.spine, .3); set(b, J.head, -.25); both(arm, b, -.15, .3, 0, -.3, 0); });
+  const SLAMP = make(b => { set(b, J.spine, -.2); set(b, J.chest, -.1); set(b, J.head, .25); both(arm, b, -2.95, .02, .7, -.75, .1); leg(b, 1, -1.35, .12, 0, 1.8, .45); leg(b, -1, -.75, .12, 0, 1.75, .6); });
+  // three-point landing: knee, fist and foot on the ground
+  const HERO = make(b => { hpos(b, 0, -.5, -.04); set(b, 0, .42, .12); set(b, J.spine, .5); set(b, J.chest, .22, .12); set(b, J.neck, -.3); set(b, J.head, -.55, -.1); arm(b, -1, -1.0, .1, .2, -.06, 0); arm(b, 1, .75, .75, .1, -.25, .2); plant(b, 1, .2, .34, .25); leg(b, -1, -.42, .16, -.1, 1.75, .9); });
+  const CROUCH = make(b => { hpos(b, 0, -.24, -.03); set(b, 0, .1); both(leg, b, -.85, .04, 0, 1.45, -.7); set(b, J.spine, .26); set(b, J.head, -.28); arm(b, 1, -.2, .35, 0, -.35, 0); arm(b, -1, .1, .35, 0, -.35, 0); });
+  /* ---- contact with the world ---- */
+  const SKID = make(b => { hpos(b, -.04, -.3, -.12); set(b, 0, -.12, -.75); set(b, J.spine, .2, .1); set(b, J.chest, .05, .15); set(b, J.neck, 0, .2); set(b, J.head, -.05, .3); arm(b, 1, -1.0, .75, .2, -.5, -.2); arm(b, -1, .65, .85, .1, -.5, 0); plant(b, 1, .12, .46, .75, -.12, .01); plant(b, -1, .14, -.26, 1.2); });
+  const STAGGER = make(b => { hpos(b, 0, -.2, .1); set(b, 0, .3, .2); set(b, J.spine, .3, 0, .1); set(b, J.head, -.4); arm(b, 1, -1.3, .9, .2, -.5, 0); arm(b, -1, .5, 1.2, .2, -.4, 0); plant(b, 1, .2, .38, .3); plant(b, -1, .2, -.24, .4, .45, .06); });
+  const WALLP = make(b => { hpos(b, 0, -.16, .02); set(b, 0, .24); set(b, J.spine, .14); set(b, J.head, -.05); both(arm, b, -1.55, .12, .1, -.55, -.95); plant(b, 1, .15, .12, .1); plant(b, -1, .17, -.46, .2, .5, .08); });
+  const WALLA = make(b => { set(b, 0, -.15); set(b, J.spine, .12); set(b, J.head, -.1); both(arm, b, -1.4, .25, .1, -.7, -.9); leg(b, 1, -1.5, .12, 0, 1.35, -.35); leg(b, -1, -.95, .12, 0, 1.25, -.1); });
+  const BRACE = make(b => { set(b, J.spine, .12); set(b, J.chest, .1); set(b, J.neck, -.1); set(b, J.head, .15); arm(b, 1, -2.35, -.1, .7, -1.35, 0); arm(b, -1, -2.55, -.1, .7, -1.35, 0); leg(b, 1, -.55, .05, 0, 1.0, .7); leg(b, -1, -.15, .05, 0, .5, .7); });
+  const TUCK = make(b => { set(b, J.spine, .1); set(b, J.neck, -.3); set(b, J.head, -.2); both(arm, b, -.75, -.05, .9, -1.9, 0); leg(b, 1, -.3, .02, 0, .6, .7); leg(b, -1, -.1, .02, 0, .35, .7); });
+  const SIDEHOP = make(b => { hpos(b, 0, -.24, 0); set(b, 0, .15); set(b, J.spine, .2); set(b, J.head, -.25); both(arm, b, -.7, .3, .4, -1.7, .1); plant(b, 1, .3, .04, .3); plant(b, -1, .3, -.04, .3); });
+  /* ---- reactions ---- */
+  const HVB = make(b => { hpos(b, 0, -.14, -.16); set(b, 0, -.22, .2); set(b, J.spine, -.26, .1); set(b, J.chest, -.22, .15); set(b, J.head, -.3); arm(b, 1, -1.2, .7, .2, -.55, 0); arm(b, -1, -.95, .85, .2, -.7, 0); plant(b, 1, .16, .3, .1, -.3, .05); plant(b, -1, .19, -.38, .6); });
+  const HVF = make(b => { hpos(b, 0, -.24, .16); set(b, 0, .35, -.1); set(b, J.spine, .42); set(b, J.chest, .15, -.12); set(b, J.head, .1); arm(b, 1, .45, .7, .2, -.5, 0); arm(b, -1, -.9, .55, .2, -.7, 0); plant(b, 1, .18, .42, .2); plant(b, -1, .18, -.28, .4, .6, .09); });
+  const HVBA = airify(HVB, false), HVFA = airify(HVF, true); HVBA[0] = -.75; HVFA[0] = .8; leg(HVBA, 1, -.95, .15, 0, .6, .3); leg(HVBA, -1, -.6, .15, 0, .9, .3);
+  const DAZE = make(b => { hpos(b, 0, -.16, 0); set(b, 0, .12, -.1); set(b, J.spine, .22); set(b, J.head, .15, .1, .1); arm(b, 1, -.3, .3, .3, -.7, 0); arm(b, -1, -1.0, .1, .7, -2.0, .2); wide(b, .16, .2); });
+  const WIN1 = make(b => { hpos(b, 0, -.2, 0); turn(b, -.2, -.15, .22); arm(b, -1, -.5, .25, .3, -2.1, 0); arm(b, 1, .1, .4, .3, -1.2, .1); wide(b, .1, .2); });
+  const WIN2 = make(b => { hpos(b, .03, -.01, 0); turn(b, .1, .12, -.14); set(b, J.head, -.3); arm(b, -1, -2.95, .1, .2, -.06, 0); arm(b, 1, .2, .6, 1.2, -1.95, .25); wide(b, .07, .2); });
+  const WIN3 = make(b => { b.set(WIN2); arm(b, -1, -2.6, .2, .2, -.75, 0); });
+  /* ---- things to do while waiting ---- */
+  const LOOKL = make(b => { set(b, J.spine, .03, .08); set(b, J.chest, 0, .22); set(b, J.neck, -.05, .3); set(b, J.head, -.08, .55); both(arm, b, .03, .15, .3, -.3, .1); });
+  const LOOKR = make(b => { set(b, J.spine, .03, -.08); set(b, J.chest, 0, -.25); set(b, J.neck, 0, -.32); set(b, J.head, .02, -.6); both(arm, b, .03, .15, .3, -.3, .1); });
+  const LOOKU = make(b => { set(b, J.spine, -.06); set(b, J.chest, -.08); set(b, J.neck, -.2); set(b, J.head, -.35, .2); both(arm, b, .05, .15, .3, -.3, .1); });
+  const KNUCK = make(b => { set(b, J.spine, .06); set(b, J.neck, .1); set(b, J.head, .12, .12); both(arm, b, -.62, .02, .72, -1.75, .1); });
+  const KNUCK2 = make(b => { b.set(KNUCK); both(arm, b, -.72, .1, .85, -1.62, -.2); set(b, J.head, .02, -.1, -.12); });
+  const ROLL1 = make(b => { set(b, J.neck, .05, 0, .22); set(b, J.head, .05, .1, .3); arm(b, 1, -.15, .35, .3, -.4, .1); arm(b, -1, .15, .2, .3, -.3, .1); });
+  const ROLL2 = make(b => { set(b, J.neck, 0, 0, -.22); set(b, J.head, .1, -.1, -.3); arm(b, 1, .15, .2, .3, -.3, .1); arm(b, -1, -.15, .35, .3, -.4, .1); });
+  const FISTS = make(b => { set(b, J.spine, -.05); set(b, J.chest, -.08); set(b, J.head, -.05); both(arm, b, .3, .72, 1.2, -1.75, .2); });
+  const SHOULDER = make(b => { set(b, J.spine, -.03); set(b, J.chest, 0, .12); set(b, J.head, -.05, -.05); arm(b, -1, -.55, .25, .2, -2.3, .3); arm(b, 1, .2, .55, 1.1, -1.6, .2); });
+  const GEST = [ // [poses, seconds each]
+    [[LOOKL, LOOKL, LOOKR, LOOKR], .8], [[LOOKU, LOOKU], 1], [[KNUCK, KNUCK2, KNUCK, KNUCK2], .42], [[ROLL1, ROLL2, ROLL1], .6], [[FISTS, FISTS, FISTS], 1.1],
+  ], GEST_AXE = [GEST[0], GEST[1], GEST[3], [[SHOULDER, SHOULDER, SHOULDER], 1.3]], GEST_AIR = [GEST[0], GEST[3], GEST[4]];
   // menu showcase stances
   const ST_HIPS = make(b => { set(b, J.spine, -.04); set(b, J.chest, -.06); set(b, J.head, -.06); both(arm, b, .22, .62, 1.25, -1.95, .25); leg(b, 1, -.04, .11, -.12, .04, .02); leg(b, -1, .03, .13, -.15, .03, 0); });
   const ST_BRUTE = make(b => { set(b, J.spine, .12); set(b, J.chest, .1); set(b, J.head, -.12); both(arm, b, -.08, .38, .5, -.55, .25); both(leg, b, -.05, .17, -.2, .12, -.05); hpos(b, 0, -.05, 0); });
@@ -245,53 +303,42 @@
   const ST_READY = make(b => { set(b, J.hips, 0, .3); set(b, J.spine, .15); set(b, J.chest, 0, -.2); set(b, J.head, 0, -.2); guard(b, 1); guard(b, -1); leg(b, 1, -.35, .12, 0, .45, -.1); leg(b, -1, .25, .12, -.1, .3, .1); hpos(b, 0, -.1, 0); });
 
   /* ---- procedural poses (written into scratch buffers every frame) ---- */
-  const HOV = buf(), FLY = buf(), IDL = buf(), GAIT = buf(), AIRB = buf(), GND = buf(), BASE = buf(), X = buf(), F = buf(), SNAP = buf();
+  const HOV = buf(), FLY = buf(), IDL = buf(), GAIT = buf(), AIRB = buf(), GND = buf(), BASE = buf(), KOF = buf(), X = buf(), X2 = buf(), F = buf(), SN = [buf(), buf(), buf(), buf()], KOB = buf();
+  let snI = 0;
+  const snapF = () => { const b = SN[snI = (snI + 1) % 4]; b.set(F); return b; };   // the pose on screen, as the first key of an action
   function hoverPose(b, t, P, vy) {
     b.fill(0);
-    const br = Math.sin(t * 1.7), s1 = Math.sin(t * 1.1), s2 = Math.sin(t * .73 + 1), bru = P.brute ? 1 : 0;
-    const dn = clamp(-vy / 30, 0, 1), upv = clamp(vy / 30, 0, 1);
-    set(b, J.spine, .04 + br * .015 - upv * .06); set(b, J.chest, -.03 + br * .025, s1 * .03); set(b, J.neck, -.03);
-    const az = .2 + bru * .14 + dn * .35 + br * .02;
-    arm(b, 1, .06 + s1 * .04 - dn * .2, az, .35, -.38 - s2 * .06 - dn * .2, .15);
-    arm(b, -1, .06 - s1 * .04 - dn * .2, az, .35, -.38 + s2 * .06 - dn * .2, .15);
-    leg(b, 1, .14 + s2 * .05 + upv * .25 - dn * .1, .05, .05, .5 + s2 * .06 + upv * .4 - dn * .25, .45);
-    leg(b, -1, -.05 - s2 * .04 + upv * .15, .04, .05, .18 + upv * .3, .35);
+    const br = Math.sin(t * 1.7), s1 = Math.sin(t * 1.1), s2 = Math.sin(t * .73 + 1), s3 = Math.sin(t * .47), bru = P.brute ? 1 : 0;
+    const dn = clamp(-vy / 24, 0, 1), upv = clamp(vy / 24, 0, 1);
+    set(b, 0, .05 + s2 * .02 - dn * .1, s3 * .05, s1 * .03); hpos(b, s3 * .02, 0, 0);
+    set(b, J.spine, .02 + br * .015 - upv * .1 + dn * .08, 0, -s1 * .03); set(b, J.chest, -.05 + br * .03 - upv * .06, s1 * .04); set(b, J.neck, -.03); set(b, J.head, dn * .2 - upv * .15, s3 * .06);
+    const az = .3 + bru * .14 + dn * .5 + br * .03 - upv * .1;
+    arm(b, 1, -.06 + s1 * .06 - dn * .35 + upv * .3, az + .04, .3, -.55 - s2 * .08 - dn * .15 + upv * .3, .1);
+    arm(b, -1, .08 - s1 * .06 - dn * .25 + upv * .3, az, .3, -.42 + s2 * .08 - dn * .25 + upv * .2, .1);
+    leg(b, 1, -.42 + s2 * .07 - upv * .3 + dn * .15, .06, .05, .85 + s2 * .09 + upv * .35 - dn * .35, .5 - dn * .35);
+    leg(b, -1, -.02 - s2 * .05 + upv * .12 - dn * .15, .05, .05, .22 - s1 * .06 + upv * .1 + dn * .15, .42 - dn * .3);
   }
-  function flightPose(b, t, bk, sp) {
+  function flightPose(b, t, bk, sp, P, bank) {
     b.fill(0);
-    const j = sstep(150, 340, sp) * .035, n1 = Math.sin(t * 37) * j, n2 = Math.sin(t * 29 + 2) * j;
-    set(b, J.spine, -.08); set(b, J.chest, -.06); set(b, J.neck, -.5); set(b, J.head, -.42);
-    arm(b, -1, lerp(.08, -3.04, bk) + n1, lerp(.2, .04, bk), .2, lerp(-.2, -.04, bk), lerp(.2, 0, bk));
-    arm(b, 1, lerp(.08, .12, bk) + n2, lerp(.2, .1, bk), .2, -.18, .2);
-    leg(b, 1, .02 + n2, .03, 0, .3 - bk * .1, .7);
-    leg(b, -1, -.02 + n1, .03, 0, .08, .72);
+    const j = sstep(150, 340, sp) * .035, n1 = Math.sin(t * 37) * j, n2 = Math.sin(t * 29 + 2) * j, sw = Math.sin(t * 1.3) * .03 * (1 - bk), two = bk * (P.brute ? 1 : 0);
+    // looking ahead, back arched, the free leg slightly bent; banking opens the inner arm and bends the body into the turn
+    const bl = Math.max(0, bank), br = Math.max(0, -bank), bend = clamp(bank, -1, 1) * .16;
+    set(b, J.spine, -.1, 0, bend); set(b, J.chest, -.08, 0, bend); set(b, J.neck, -.5); set(b, J.head, -.42, 0, 0);
+    arm(b, -1, lerp(.12, -3.04, bk) + n1, lerp(.2, .04, bk) + br * .55 * (1 - bk), .2, lerp(-.22, -.04, bk), lerp(.2, 0, bk));
+    arm(b, 1, lerp(lerp(.12, .2, bk), -2.98, two) + n2, lerp(.2, .13, bk) + bl * .55 * (1 - two), .2, lerp(-.22, -.3 + two * .22, bk), .2);
+    leg(b, 1, -.12 * (1 - bk) + sw + n2, .035 + bl * .12, 0, .5 - bk * .3 + sw, .7);
+    leg(b, -1, .02 - sw + n1, .03 + br * .12, 0, .1 - sw, .72);
   }
   function idlePose(b, t, P) {
     b.fill(0);
-    const br = Math.sin(t * 1.5), sh = Math.sin(t * .5), bru = P.brute ? 1 : 0;
-    set(b, J.spine, .03 + br * .012 + bru * .08); set(b, J.chest, -.02 + br * .02 + bru * .04); set(b, J.head, -bru * .08);
-    both(arm, b, .03 + br * .01, .1 + bru * .2, .3, -.2 - bru * .2, .1);
-    leg(b, 1, -.02 + sh * .01, .07 + bru * .06, -.1, .04, -.02);
-    leg(b, -1, .02 - sh * .01, .07 + bru * .06, -.1, .05, -.03);
-    hpos(b, sh * .015, br * .006 - bru * .03, 0);
+    const br = Math.sin(t * 1.5), sh = Math.sin(t * .42), bru = P.brute ? 1 : 0;
+    // weight shifts slowly from one leg to the other
+    hpos(b, sh * .035, -.02 + br * .004 - bru * .05, 0);
+    set(b, 0, .02, -.1, -sh * .035); set(b, J.spine, .02 + br * .012 + bru * .1, .03, sh * .03); set(b, J.chest, -.03 + br * .025 + bru * .05, .07); set(b, J.head, -.02 - bru * .12 + Math.sin(t * .7) * .015, Math.sin(t * .31) * .08);
+    arm(b, 1, -.05 + br * .012, .14 + bru * .24, .3, -.34 - bru * .25, .1); arm(b, -1, .04 + br * .012, .14 + bru * .24, .3, -.28 - bru * .3, .1);
+    plant(b, 1, .13 + bru * .07, .06, .25); plant(b, -1, .14 + bru * .07, -.05, .35);
   }
-  function gaitLeg(b, s, p, A, kb, ka, r, spk, wide) {
-    const sn = Math.sin(p), c = Math.cos(p), sw = Math.max(0, c);
-    leg(b, s, -A * sn - spk * .12, wide, -.05, kb + ka * sw * sw, sw * (.15 + .35 * r) - .12 * sn);
-  }
-  function gaitPose(b, ph, r, spk, P) {
-    b.fill(0);
-    const s = Math.sin(ph), c = Math.cos(ph), bru = P.brute ? 1 : 0;
-    const A = lerp(.38, .72, r) + spk * .22, kb = lerp(.08, .3, r), ka = lerp(.6, 1.45, r) + spk * .35, wide = .05 + bru * .05;
-    gaitLeg(b, 1, ph, A, kb, ka, r, spk, wide); gaitLeg(b, -1, ph + PI, A, kb, ka, r, spk, wide);
-    const B = lerp(.35, .75, r) + spk * .4, el = -lerp(.3, 1.45, r) - spk * .25;
-    arm(b, 1, B * s, .12 + bru * .15, .3, el + .15 * s * r, .1);
-    arm(b, -1, -B * s, .12 + bru * .15, .3, el - .15 * s * r, .1);
-    const sx = lerp(.05, .2, r) + spk * .32 + bru * .06;
-    set(b, J.hips, 0, -s * lerp(.08, .14, r));
-    set(b, J.spine, sx); set(b, J.chest, -.02, s * lerp(.12, .26, r)); set(b, J.neck, -sx * .4); set(b, J.head, -sx * .35, -s * .1);
-    hpos(b, s * .02 * (1 - r), lerp(.04, .1, r) * (Math.abs(c) - .6) - r * .04 - spk * .06, 0);
-  }
+  const gaitPose = (b, ph, r, spk, P, L) => AK.gait(b, ph, r, spk, L, R.D, P.brute ? 1 : 0, true);
 
   /* =================== actions (punches, throws, grabs, stomp) =================== */
   const EASE = [k => k * k * (3 - 2 * k), k => k * k, k => k, k => 1 - (1 - k) * (1 - k)];
@@ -299,13 +346,17 @@
     let tot = 0, imp = 1e9;
     for (let i = 0; i < dur.length; i++) { if (i === impIdx) imp = tot; tot += dur[i]; }
     if (impIdx === dur.length) imp = tot;
-    return { kind, t: 0, keys, dur, ease, mask, imp, total: tot, fired: false };
+    return { kind, t: 0, keys, dur, ease, mask, imp, total: tot, fired: false, strike: impIdx - 1, legs: true };
   }
+  // the key before the impact is the strike: hips and legs go first, then the chest, the arms whip through last
   function evalAct(a, out) {
     let t = a.t, i = 0;
     while (i < a.dur.length && t > a.dur[i]) { t -= a.dur[i]; i++; }
     if (i >= a.dur.length) { out.set(a.keys[a.keys.length - 1]); return; }
-    mix(out, a.keys[i], a.keys[i + 1], EASE[a.ease[i]](clamp(t / a.dur[i], 0, 1)));
+    const k = clamp(t / a.dur[i], 0, 1), p = a.keys[i], q = a.keys[i + 1];
+    if (i !== a.strike) { mix(out, p, q, EASE[a.ease[i]](k)); return; }
+    const kl = EASE[3](Math.min(1, k * 1.2)), kc = EASE[0](Math.min(1, k * 1.1)), ka = k * k;
+    for (let c = 0; c < NC; c++) { const w = c < 6 || c >= 33 ? kl : c < 15 ? kc : ka; out[c] = p[c] + (q[c] - p[c]) * w; }
   }
   function tickAct(dt, play) {
     const H = hero, a = H.act; if (!a) return;
@@ -349,11 +400,13 @@
     H.combo = H.comboT > 0 && !flying ? (H.combo + 1) % 4 : 0;
     H.comboT = 1;
     const armed = H.D.weapon && H.armed !== false;
-    const def = armed ? AXE[H.combo] : flying ? FLYP : PUNCH[H.combo], k = 1 / P.rate;
-    const tm = def.tm.map(x => x * k);
-    const a = newAct('punch', [GUARD, def.W, def.S, def.S, GUARD], tm, [0, 1, 2, 0], M_UP, 2);
+    if (H.combo === 0) H.combos++;
+    const set4 = P.brute ? COMBOS_BRUTE : COMBOS, def = armed ? AXE[H.combo] : flying ? FLYP : set4[H.combos % set4.length][H.combo], k = 1 / P.rate;
+    const tm = def.tm.map(x => x * k), g = H.mode === 'ground' || !def.Wa;
+    const a = newAct('punch', [snapF(), g ? def.W : def.Wa, g ? def.S : def.Sa, g ? def.F : def.Fa, g ? GUARD : GUARD_A], tm, [3, 1, 3, 0], M_UP, 2);
     a.fin = !!def.fin; a.up = !!def.up; a.fly = flying && !armed; a.axe = armed; a.onImpact = punchImpact;
-    if (flying && !armed) { a.keys[0] = a.keys[4] = FLYP.W; _aim.copy(H.vel).normalize(); H.vel.addScaledVector(_aim, 25); }
+    a.leap = !g && H.mode !== 'ground';
+    if (flying && !armed) { a.keys[4] = FLY; _aim.copy(H.vel).normalize(); H.vel.addScaledVector(_aim, 25); }
     else {
       const r = findTarget(H.mode === 'ground' ? 9 : 12);
       const reach = 1.2 * R.sc;
@@ -370,13 +423,14 @@
     }
     a.yaw = Math.atan2(_aim.x, _aim.z);
     H.act = a;
-    if (def.kind === 'hook' || def.fin) au.whoosh();
+    if (H.combo === 2 || def.fin) au.whoosh();
   }
   function demoPunch(cont) { // menu shadow-boxing (no physics)
     const H = hero, P = H.P || { rate: 1 };
     H.combo = cont ? (H.combo + 1) % 4 : 0;
-    const def = (H.D.weapon ? AXE : PUNCH)[H.combo], k = 1.15 / P.rate;
-    const a = newAct('punch', [GUARD, def.W, def.S, def.S, GUARD], def.tm.map(x => x * k), [0, 1, 2, 0], M_UP, 2);
+    if (!cont) H.combos++;
+    const set4 = P.brute ? COMBOS_BRUTE : COMBOS, def = (H.D.weapon ? AXE : set4[H.combos % set4.length])[H.combo], k = 1.15 / P.rate, fl = P.stance === ST_FLOAT;
+    const a = newAct('punch', [snapF(), fl ? def.Wa : def.W, fl ? def.Sa : def.S, fl ? def.Fa : def.F, fl ? GUARD_A : GUARD], def.tm.map(x => x * k), [3, 1, 3, 0], M_UP, 2);
     a.demo = true; H.act = a; H.queue = H.combo < 3 ? 1 : 0;
   }
   function punchImpact(a) {
@@ -430,6 +484,7 @@
       G.comboAdd(1);
       H.vel.multiplyScalar(a.fly ? .7 : .15);
     } else if (a.lunge) H.vel.multiplyScalar(.3);
+    if (a.lunge) a.slide = true;
     a.lunge = 0;
   }
 
@@ -437,8 +492,8 @@
     const H = hero, p = H.held; if (!p || (H.act && H.act.kind === 'throw')) return;
     const big = isBig(), k = 1 / H.P.rate * (big && !H.P.brute ? 1.1 : 1);
     const a = big
-      ? newAct('throw', [CARRY_B, TW_B, TR_B, TF_B], [.2 * k, .08 * k, .3 * k], [0, 1, 3], M_UP, 2)
-      : newAct('throw', [CARRY_P, TW_P, TR_P, TF_P], [.16 * k, .07 * k, .25 * k], [0, 1, 3], M_UP, 2);
+      ? newAct('throw', H.mode === 'ground' ? [snapF(), TW_B, TR_B, TF_B] : [snapF(), THROWA.TW_B, THROWA.TR_B, THROWA.TF_B], [.2 * k, .08 * k, .3 * k], [0, 1, 3], M_UP, 2)
+      : newAct('throw', H.mode === 'ground' ? [snapF(), TW_P, TR_P, TF_P] : [snapF(), THROWA.TW_P, THROWA.TR_P, THROWA.TF_P], [.16 * k, .07 * k, .25 * k], [0, 1, 3], M_UP, 2);
     a.yaw = Math.atan2(camFF.x, camFF.z);
     a.onImpact = () => {
       if (!hero.held) return;
@@ -451,14 +506,15 @@
   const isBig = () => !!hero.held && (hero.twoHands != null ? !!hero.twoHands : hero.held.type !== 'person');
   function startGrab() {
     const H = hero, big = isBig();
-    H.act = newAct('grab', big ? [REACH_B, REACH_B, CARRY_B] : [REACH_P, REACH_P, CARRY_P], [.08, clamp(H.liftT || .3, .2, .95)], [0, 0], M_UP, -1);
+    const lt = clamp(H.liftT || .3, .2, .95); // squat and reach, clean to the chest, press overhead
+    H.act = big ? newAct('grab', [snapF(), REACH_B, CLEAN_B, CARRY_B], [.08, lt * .45, lt * .55], [3, 0, 0], M_UP, -1) : newAct('grab', [snapF(), REACH_P, CARRY_P], [.08, lt], [3, 0], M_UP, -1);
     H.grabbed = H.held;
     H.act.yaw = Math.atan2(camFF.x, camFF.z);
     if (big) H.landK = Math.max(H.landK, .5);
   }
   function startStomp() {
-    const H = hero; SNAP.set(F);
-    const a = newAct('stomp', [SNAP, STOMP_UP, STOMP_DN, STOMP_DN], [.2 / H.P.rate, .07, .3], [0, 1, 2], M_ALL, 2);
+    const H = hero;
+    const a = newAct('stomp', [snapF(), STOMP_UP, STOMP_DN, STOMP_DN], [.2 / H.P.rate, .07, .3], [0, 1, 2], M_ALL, 2);
     a.yaw = H.face;
     a.onImpact = () => {
       const P = hero.P, x = hero.pos.x, z = hero.pos.z, fy = hero.pos.y + R.footY;
@@ -466,7 +522,7 @@
         _v.set(x, fy - 1, z); W.destroySphere(_v, 2.2 + P.power * .15, _v2.set(0, -1, 0), 60);
         FX.ring(_v.set(x, fy + .2, z), UP, 1, 10, .5, .8); au.boom(.7, _v);
       } else G.shockwave(_v.set(x, fy, z), P.slam * .55);
-      FX.shake = Math.max(FX.shake, .8 * SB.settings.shake); hero.landK = Math.max(hero.landK, .6);
+      FX.shake = Math.max(FX.shake, .8 * SB.settings.shake); hero.landK = Math.max(hero.landK, .3);
     };
     H.act = a; H.vel.x *= .2; H.vel.z *= .2;
   }
@@ -488,7 +544,7 @@
   }
 
   /* =================== powers & controls API =================== */
-  const canAct = () => live() && !st.paused && race.state !== 'count';
+  const canAct = () => live() && !st.paused && race.state !== 'count' && !hero.ko;
   G.punch = () => {
     if (!canAct()) return;
     const H = hero;
@@ -512,7 +568,7 @@
   };
   G.smash = () => {
     const H = hero, P = H.P;
-    if (!P || H.dashCd > 0 || H.slam || race.state === 'count') return;
+    if (!P || H.ko || H.dashCd > 0 || H.slam || race.state === 'count') return;
     if (H.act && H.act.kind !== 'throw') H.act = null;
     H.mode = 'air'; H.falling = false; H.hardT = 0; H.launchT = 0;
     H.dashCd = .55; H.dash = .28;
@@ -527,7 +583,7 @@
   };
   G.slam = () => {
     const H = hero;
-    if (!H.P || H.slam || race.state === 'count') return;
+    if (!H.P || H.ko || H.slam || race.state === 'count') return;
     if (H.mode === 'ground') { if (!H.act || H.act.kind === 'punch') startStomp(); return; }
     if (H.act && H.act.kind !== 'throw') H.act = null;
     H.slam = true; H.dash = 0; H.falling = false; au.whoosh();
@@ -544,6 +600,57 @@
   G.boosting = false;
   G.cast = cast; G.canAct = canAct;
   G.onThrowStart = () => { if (!canAct() || !hero.P) return false; startThrow(); return !!(hero.act && hero.act.kind === 'throw'); };
+
+  /* =================== reactions (contract in ARCHITECTURE.md): pose and movement only =================== */
+  // kind: 'hit' | 'heavy' | 'ko' | 'revive' | 'victory'. dir: the way the blow pushes the hero (world), null = from the front. k: strength 0..1+
+  const ld = new V3();
+  G.heroReact = (kind, dir, k) => {
+    const H = hero, P = H.P; if (!P) return;
+    k = k == null ? 1 : clamp(k, 0, 2);
+    if (dir && dir.lengthSq && dir.lengthSq() > 1e-6) ld.copy(dir).normalize(); else ld.set(-Math.sin(H.face), 0, -Math.cos(H.face));
+    _v3.copy(ld);                                                     // world
+    ld.applyQuaternion(_qc.copy(H.q).invert());                      // body: +x left, +z forward
+    if (kind === 'revive') { if (H.ko && H.ko.st !== 'up') { if (H.ko.st === 'fall' && H.mode !== 'ground') { H.ko = null; H.falling = leaper(); } else { H.ko.st = 'up'; H.ko.t = 0; KOB.set(F); } } return; }
+    if (H.ko) return;
+    if (kind === 'victory') {
+      if (H.held || H.slam || H.act && H.act.kind !== 'punch') return;
+      H.act = newAct('victory', H.mode === 'ground' ? [snapF(), WIN1, WIN2, WIN3, WIN2, WIN2] : [snapF(), airify(WIN1, false), airify(WIN2, true), airify(WIN3, true), airify(WIN2, true), airify(WIN2, true)], [.28, .16, .3, .22, 1.5], [0, 5, 0, 0, 2], M_ALL, -1);
+      H.act.yaw = null; H.queue = 0; return;
+    }
+    // springs: the body is thrown in the direction of the blow and swings back
+    const q = kind === 'hit' ? .6 + .5 * k : 1.3;
+    H.rpv += ld.z * 6.5 * q; H.rrv -= ld.x * 6 * q; H.rtv += (Math.abs(ld.x) > .3 ? ld.x : rnd() - .5) * 5 * q;
+    camKick = Math.max(camKick, .35 * q); H.hitStop = Math.max(H.hitStop, kind === 'hit' ? .025 : .06);
+    if (kind === 'hit') { if (H.mode === 'ground') { H.vel.x += _v3.x * 2.5 * k; H.vel.z += _v3.z * 2.5 * k; } else if (H.vel.lengthSq() < 900) H.vel.addScaledVector(_v3, 4 * k); return; }
+    const back = ld.z <= .15;
+    if (kind === 'heavy') {
+      if (H.mode === 'ground') { H.vel.x += _v3.x * 9 * k; H.vel.z += _v3.z * 9 * k; if (k > .6) for (let i = 0; i < 3; i++) FX.puff(H.pos.x, H.pos.y + R.footY + .2, H.pos.z, .5); }
+      else H.vel.addScaledVector(_v3, 14 * k);
+      if (H.slam || H.dash > 0 || H.held || H.act && H.act.kind === 'throw') return;
+      const g = H.mode === 'ground', a = newAct('react', g ? [snapF(), back ? HVB : HVF, back ? HVB : HVF, DAZE, GUARD] : [snapF(), back ? HVBA : HVFA, back ? HVBA : HVFA, GUARD_A], g ? [.08, .1, .2, .22] : [.09, .12, .3], g ? [3, 2, 0, 0] : [3, 2, 0], M_ALL, -1);
+      a.yaw = null; H.act = a; H.queue = 0; H.comboT = 0; return;
+    }
+    if (kind === 'ko') {
+      const p = H.held; if (p && p.state === 'held') { p.state = 'fly'; p.t = 0; p.thrown = false; p.vel.copy(H.vel).multiplyScalar(.5); }
+      H.act = null; H.queue = 0; H.slam = false; H.dash = 0; H.boostK = 0; H.hardT = 0; H.launchT = 0; H.leapK = 0; H.dodgeT = 0; H.spinT = 0; H.comboT = 0; H.gest = null;
+      G.boosting = false; KOB.set(F);
+      const g = H.mode === 'ground';
+      if (!g) { H.falling = true; H.vel.multiplyScalar(.45).addScaledVector(_v3, 8 * k); H.vel.y = Math.min(H.vel.y, 6); } else { H.vel.x = _v3.x * 5 * k; H.vel.z = _v3.z * 5 * k; }
+      H.ko = { st: g ? 'collapse' : 'fall', t: 0, side: back ? 'back' : 'front', mode: st.mode, spin: 0, clip: g ? AK.CLIPS.DIE[back ? 'back' : 'front'] : null };
+    }
+  };
+  // runs from heroUpdate while the hero is knocked out
+  function koUpdate(dt) {
+    const H = hero, o = H.ko; o.t += dt;
+    if (o.mode !== st.mode) { H.ko = null; return; }
+    if (o.st === 'up') { if (o.t >= AK.len(AK.CLIPS.GETUP[o.side])) H.ko = null; return; }
+    if (o.st === 'fall' && H.mode === 'ground') {
+      const v = -(o.vy || 0); o.st = 'lie'; o.t = 0; o.clip = AK.CLIPS.FALLEN[o.side]; KOB.set(F); H.hardT = 0; H.landK = 0; o.bounce = clamp(v / 60, .1, .5);
+      for (let i = 0; i < 8; i++) FX.puff(H.pos.x + (rnd() - .5) * 3, H.pos.y + R.footY + .3, H.pos.z + (rnd() - .5) * 3, .9);
+      FX.shake = Math.max(FX.shake, clamp(v / 60, .2, .9) * SB.settings.shake); au.crunch(.6, H.pos); if (v > 40 && H.pos.y + R.footY < 2.5) FX.crater(H.pos.x, H.pos.z, 2.2);
+    } else if (o.st !== 'fall' && H.mode !== 'ground' && H.vel.y < -6) { o.st = 'fall'; o.t = 0; KOB.set(F); }
+    o.vy = H.vel.y;
+  }
 
   /* =================== hero selection =================== */
   function disposeTree(o) {
@@ -611,6 +718,7 @@
     const H = hero;
     H.mode = 'air'; H.falling = false; H.act = null; H.queue = 0; H.boostK = 0; H.landK = 0; H.hardT = 0; H.launchT = 0; H.launchW = 0;
     H.dodgeT = 0; H.brake = 0; H.comboT = 0; H.hitStop = 0; H.bank = 0; H.turnRate = 0; H.lean.set(0, 0, 0); H.acc.set(0, 0, 0);
+    H.skidT = H.stagT = H.wallT = H.smashT = 0; H.gest = null; H.idleT = 0; H.rp = H.rr = H.rt = H.rpv = H.rrv = H.rtv = 0; H.feet.on = false;
     H.lastVel.copy(H.vel); H.face = Math.atan2(camFF.x, camFF.z) || 0; camLag.set(0, 0, 0); camColl = 1e9;
   }
   function land(vyIn) {
@@ -618,7 +726,8 @@
     H.mode = 'ground'; H.falling = false; H.vel.y = 0; H.launchW = 0; H.airDash = false; H.airCap = 0;
     const lp = leaper(), roof = H.pos.y + R.footY > 2.5;
     H.landK = Math.max(H.landK, clamp(imp / 40, .15, 1));
-    if (H.slam) {
+    if (H.ko) { /* koUpdate handles the impact */ }
+    else if (H.slam) {
       H.slam = false; G.shockwave(H.pos, P.slam); H.hardT = .95; H.vel.set(0, 0, 0);
     } else if (imp > 55) {
       H.hardT = lp ? .32 : .8; H.vel.x *= .2; H.vel.z *= .2;
@@ -627,6 +736,7 @@
       au.boom(.5, H.pos); FX.shake = Math.max(FX.shake, .6 * S.shake);
       if (imp > 95 && !(lp && roof)) G.shockwave(H.pos, P.slam * .5);
     } else if (imp > 10) {
+      if (imp > 26 || Math.hypot(H.vel.x, H.vel.z) > P.run * 1.2) H.stagT = .38; // a heavy or fast touchdown takes a stumbling step to absorb
       for (let i = 0; i < 4; i++) FX.puff(H.pos.x + (rnd() - .5) * 2, H.pos.y + R.footY + .3, H.pos.z + (rnd() - .5) * 2, .6);
       au.crunch(.15, H.pos);
     }
@@ -730,9 +840,10 @@
     if (H.lastPos.distanceToSquared(H.pos) > 40 * 40 + H.vel.lengthSq() * dt * dt * 9) resetMotion();
     H.wasShow = false;
     if (H.hitStop > 0) { H.hitStop -= dt; dt *= .1; }
-    const mx = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + T.mx, mz = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + T.mz;
-    const my = (K.Space ? 1 : 0) - (K.KeyC ? 1 : 0) + (T.up ? 1 : 0) - (T.down ? 1 : 0);
-    const boost = !!(K.ShiftLeft || K.ShiftRight || T.boost);
+    const out = H.ko ? 0 : 1;   // knocked out: no input
+    const mx = out * ((K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + T.mx), mz = out * ((K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + T.mz);
+    const my = out * ((K.Space ? 1 : 0) - (K.KeyC ? 1 : 0) + (T.up ? 1 : 0) - (T.down ? 1 : 0));
+    const boost = !!(K.ShiftLeft || K.ShiftRight || T.boost) && !H.ko;
     G.boosting = boost && H.mode !== 'ground' && H.D.flight !== false;
     H.dashCd -= dt; H.grabCd -= dt; H.dodgeCd -= dt;
     if (H.dash > 0) H.dash -= dt;
@@ -741,6 +852,8 @@
     if (H.launchW > 0) H.launchW -= dt;
     if (H.dodgeT > 0) H.dodgeT -= dt;
     if (H.landFlare > 0) H.landFlare = Math.max(0, H.landFlare - dt * 3);
+    if (H.stagT > 0) H.stagT -= dt; if (H.wallT > 0) H.wallT -= dt; if (H.smashT > 0) H.smashT -= dt;
+    if (H.act && H.act.kind === 'victory' && H.act.t > .4 && (mx || mz || my)) H.act = null;
     tickAct(dt, true);
     if (H.held && H.grabbed !== H.held && !H.act) startGrab();
     if (!H.held) H.grabbed = null;
@@ -748,11 +861,18 @@
     if (!lpr && H.falling && (my > 0 || boost)) H.falling = false;
     if (lpr && H.mode !== 'ground') { H.falling = !H.slam && H.dash <= 0; H.boostK = 0; }
     if (H.spinT > 0) H.spinT -= dt;
+    if (H.ko) { koUpdate(dt); if (H.ko && H.mode !== 'ground') H.falling = true; }
 
+    const il0 = Math.min(1, Math.hypot(mx, mz));
     if (H.mode === 'ground') {
       let ux = camFF.x * mz + camR.x * mx, uz = camFF.z * mz + camR.z * mx;
       let il = Math.hypot(ux, uz); if (il > 1) { ux /= il; uz /= il; il = 1; }
+      const hs0 = Math.hypot(H.vel.x, H.vel.z);
       groundUpdate(dt, ux, uz, il, boost, my > 0);
+      // skidding to a stop
+      if (hs0 > 9 && !H.act && !H.ko && H.dodgeT <= 0 && H.mode === 'ground' && (il < .05 || (ux * H.vel.x + uz * H.vel.z) < 0)) {
+        H.skidT = .12; if (rnd() < dt * 40) FX.puff(H.pos.x + (rnd() - .5) * .6, H.pos.y + R.footY + .1, H.pos.z + (rnd() - .5) * .6, .3 + hs0 * .012);
+      } else H.skidT = Math.max(0, H.skidT - dt);
     } else {
       let ux = camF.x * mz + camR.x * mx, uy = camF.y * mz + my, uz = camF.z * mz + camR.z * mx;
       let il = Math.hypot(ux, uy, uz); if (il > 1) { ux /= il; uy /= il; uz /= il; il = 1; }
@@ -772,7 +892,7 @@
         const n = W.destroySphere(H.pos, Rr, vel, sp);
         if (n) {
           vel.multiplyScalar(Math.pow(.997, n)); FX.shake = Math.max(FX.shake, Math.min(.45, n * .03) * S.shake);
-          H.flv += Math.min(1.5, n * .05);
+          H.flv += Math.min(1.5, n * .05); if (!H.slam) H.smashT = .22;
           if (H.emberBoom && H.dash > 0) { H.emberBoom = false; FX.boom(H.pos, 1.6); W.destroySphere(H.pos, Rr * 2.2, vel, sp); G.impulse(H.pos, 20, 30, true); au.boom(1, H.pos); }
         }
       } else if (ground) {
@@ -783,11 +903,14 @@
             if (hs > 24 || (H.dodgeT > 0 && hs > 12)) { // super-sprint straight through walls
               _v.set(px + fx * .4, H.pos.y + .35 * R.sc, pz + fz * .4); const n = W.destroySphere(_v, 1.25, vel, hs);
               if (n) { vel.x *= .9; vel.z *= .9; FX.shake = Math.max(FX.shake, .25 * S.shake); }
-            } else { H.pos.x = ox; H.pos.z = oz; if (solidAt(px, H.pos.y + .35 * R.sc, oz)) vel.x = 0; if (solidAt(ox, H.pos.y + .35 * R.sc, pz)) vel.z = 0; }
+            } else { if (il0 > .1) { H.wallT = .15; H.wallAir = false; H.wallX = fx; H.wallZ = fz; } H.pos.x = ox; H.pos.z = oz; if (solidAt(px, H.pos.y + .35 * R.sc, oz)) vel.x = 0; if (solidAt(ox, H.pos.y + .35 * R.sc, pz)) vel.z = 0; }
           }
         }
       } else if (W.resolveSphere) { // slow flight: collide and slide along buildings (physics API)
+        const vx = vel.x, vz = vel.z;
         W.resolveSphere(H.pos, vel, Math.min(P.radius * .6, -R.footY * .95), 0, .1);
+        const wx = vx - vel.x, wz = vz - vel.z, wl = Math.hypot(wx, wz);
+        if (wl > 1.2) { H.wallT = .3; H.wallAir = true; H.wallX = wx / wl; H.wallZ = wz / wl; if (wl > 9) { H.rpv += 4; FX.puff(H.pos.x + H.wallX, H.pos.y, H.pos.z + H.wallZ, .5); } }
       } else if (bodyHits(H.pos.x, H.pos.y, H.pos.z)) { // fallback: buildings are solid, slide along them
         const nx = H.pos.x, ny = H.pos.y, nz = H.pos.z;
         H.pos.set(ox, oy, oz);
@@ -864,6 +987,12 @@
     cone.material.opacity = ck * (.12 + rnd() * .06); cone.visible = ck > .01;
     if (cone.visible) { _v.copy(vel).normalize(); cone.position.copy(H.pos).addScaledVector(_v, 1.2); cone.quaternion.setFromUnitVectors(UP, _v); }
 
+    // ---- skimming the sea: a hand trails through the water
+    H.skim = 0;
+    if (H.mode !== 'ground' && sp2 > 30 && H.pos.y < 6 && !H.ko) {
+      const g = groundH(H.pos.x, H.pos.z), up = H.pos.y - g;
+      if (supWater && up < 3.4 * R.sc) { H.skim = 1; H.skimT = (H.skimT || 0) - dt; if (H.skimT <= 0) { H.skimT = .16; if (W.splash) W.splash(H.pos.x - vel.x * dt * 2, H.pos.z - vel.z * dt * 2, .45); } }
+    }
     // ---- banking from heading change, acceleration for leaning
     const hsp = Math.hypot(vel.x, vel.z);
     if (hsp > 5 && dt > 0) {
@@ -875,8 +1004,15 @@
   }
 
   /* =================== posing =================== */
-  const Wt = { gw: 0, f: 0, fall: 0, brake: 0, launch: 0, dash: 0, slam: 0, hard: 0, w: 0, gk: 0, run: 0, spk: 0 };
-  let lastMask = M_UP, capeFrame = 0, _snap = false, _adt = 0;
+  const Wt = { gw: 0, f: 0, fall: 0, brake: 0, launch: 0, dash: 0, slam: 0, hard: 0, w: 0, l: 0, gk: 0, run: 0, spk: 0, skid: 0, stag: 0, wall: 0, walla: 0, smash: 0, tuck: 0, hop: 0, lup: 0, ldn: 0, load: 0, tread: 0, skim: 0, ko: 0, two: 0 };
+  // move the hips so that the lowest part of the body rests on the ground; `down` = how far a hanging body may be pulled down
+  function settleFeet(w, down, whole) {
+    if (!R.legs) return;
+    const r = hero.model.root; r.updateMatrixWorld(true);
+    let dy = r.position.y + R.footY - AK.lowest(hero.model, R.D, whole); if (dy < 0) dy *= down;
+    if (Math.abs(dy) > 1e-4) { jo[0].position.y += dy * w; jo[0].updateMatrixWorld(true); }
+  }
+  let capeFrame = 0, _snap = false, _adt = 0;
   function sm(k, v, rate) { Wt[k] = _snap ? v : lerp(Wt[k], v, ex(rate, _adt)); }
   function poseHero(dt, time, show) {
     const H = hero, md = H.model; if (!md) return;
@@ -893,7 +1029,7 @@
 
     if (show) {
       // ---------- menu showcase on the platform
-      if (!H.wasShow) { H.wasShow = true; H.act = null; H.mode = 'air'; H.slam = false; H.dash = 0; H.introT = 9; }
+      if (!H.wasShow) { H.ko = null; H.gest = null; Wt.ko = 0; H.wasShow = true; H.act = null; H.mode = 'air'; H.slam = false; H.dash = 0; H.introT = 9; }
       if (snap) { H.introT = 9; H.act = null; }
       const top = A.platform ? A.platform.position.y : A.SHOW.y - 1.05;
       const it = H.introT; H.introT += adt;
@@ -920,11 +1056,12 @@
       else { const b = Math.sin(t * 1.5); BASE[J.chest * 3] += b * .02; BASE[J.spine * 3] += b * .01; }
       if (drop > 0) mix(BASE, BASE, SLAMP, .8);
       if (H.act) { evalAct(H.act, X); Wt.w = lerp(Wt.w, 1, snap ? 1 : ex(30, adt)); }
-      else { if (H.comboT > 0) X.set(GUARD); Wt.w = lerp(Wt.w, 0, snap ? 1 : ex(6, adt)); }
-      mixM(F, BASE, X, Wt.w, M_UP);
+      else { Wt.w = lerp(Wt.w, 0, snap ? 1 : ex(6, adt)); }
+      mixW(F, BASE, X, Wt.w, Wt.w);
       addS(F, CROUCH, H.landK); H.landK *= Math.exp(-4 * adt);
       if (snap) H.landK = 0;
       writeRig(F);
+      if (drop <= 0 && stance !== ST_FLOAT) settleFeet(1, 1, false);
       // a breeze for the cape
       _v.set(Math.sin(t * .4) * 2.5, 0, -3.5 - Math.sin(t * .9) * 1.5).applyQuaternion(H.q);
       secondary(adt, t, _v, snap);
@@ -933,71 +1070,130 @@
 
     // ---------- in game
     H.wasShow = false;
-    const air = H.mode !== 'ground', bigHeld = isBig();
+    const air = H.mode !== 'ground', bigHeld = isBig(), ko = H.ko, act = H.act, lp = leaper();
     let fT = 0;
-    if (air && !H.falling && !H.slam) {
+    if (air && !H.falling && !H.slam && !ko) {
       fT = H.dash > 0 ? 1 : sstep(14, 50, sp);
       if (bigHeld) fT = Math.min(fT, .3);
       if (H.brake) fT = 0;
-      if (H.act && H.act.kind !== 'punch') fT = Math.min(fT, .35);
+      if (act && act.kind !== 'punch') fT = Math.min(fT, .35);
     }
     _snap = snap; _adt = adt;
+    const leapV = air && H.falling && lp && !ko ? 1 : 0;
     sm('gw', air ? 0 : 1, 14);
     sm('f', fT, H.dash > 0 ? 12 : 5);
-    sm('fall', air && H.falling ? 1 : 0, 6);
+    sm('lup', leapV && vel.y > 6 ? 1 : 0, 9); sm('ldn', leapV && vel.y < -14 ? 1 : 0, 6);
+    sm('fall', air && H.falling && !ko ? 1 : 0, 6);
     sm('brake', air ? Math.max(H.brake ? 1 : 0, (H.landFlare || 0) * .45) : 0, 8);
-    sm('launch', H.launchW > 0 ? 1 : 0, 14);
+    sm('launch', H.launchW > 0 && !lp ? 1 : 0, 14);
     sm('dash', H.dash > 0 ? 1 : 0, 20);
     sm('slam', H.slam ? 1 : 0, 12);
     sm('hard', H.hardT > .15 ? 1 : 0, H.hardT > .15 ? 25 : 5);
     sm('run', sstep(2.5, P.run * .8, hs), 6);
     sm('spk', sstep(P.run * 1.1, P.sprint * .8, hs), 4);
-    sm('gk', sstep(.3, 1.6, hs), 10);
-    // gait phase
+    sm('gk', sstep(.3, 1.6, hs) * (H.skidT > 0 ? 0 : 1), H.skidT > 0 ? 16 : 10);
+    sm('skid', !air && H.skidT > 0 && !act ? 1 : 0, H.skidT > 0 ? 14 : 7);
+    sm('stag', !air && H.stagT > 0 && H.hardT <= 0 ? 1 : 0, H.stagT > .1 ? 18 : 6);
+    sm('wall', !air && H.wallT > 0 && !H.wallAir && hs < 2 && !act ? 1 : 0, 9);
+    sm('walla', air && H.wallT > 0 && H.wallAir && sp < 26 && !act ? 1 : 0, H.wallT > 0 ? 16 : 6);
+    sm('smash', air && H.smashT > 0 && !act && !H.dash ? 1 : 0, H.smashT > 0 ? 24 : 5);
+    sm('tuck', H.dodgeT > .08 && air ? 1 : 0, 16); sm('hop', H.dodgeT > .08 && !air ? 1 : 0, 16);
+    sm('load', bigHeld ? sstep(.04, .75, H.load || 0) * sstep(.1, .4, H.holdT) : 0, 6);
+    sm('skim', H.skim && !act ? 1 : 0, 6);
+    let wet = 0; if (air && !ko && sp < 9 && H.pos.y < 8) { const g = groundH(H.pos.x, H.pos.z); if (supWater && H.pos.y + R.footY - g < .6) wet = 1; }
+    sm('tread', wet, 5);
+    // gait phase: one full cycle covers exactly the distance travelled
     const step = lerp(.8, 2.3, Wt.run) * R.sc * (1 + Wt.spk * 1.6);
     if (!air) H.ph = (H.ph + TAU * hs / (2 * step) * adt) % TAU;
 
     hoverPose(HOV, t, P, vel.y);
-    flightPose(FLY, t, H.boostK, sp);
+    if (Wt.tread > .01) { // treading water: legs paddle, arms scull
+      const a = Math.sin(t * 5.5), k = Wt.tread; HOV[33] += k * (-.25 + a * .5); HOV[36] += k * (-.35 - a * .5); HOV[39] += k * (.35 - a * .3); HOV[42] += k * (.7 + a * .3);
+      HOV[17] += k * (.45 + Math.sin(t * 2.7) * .25); HOV[20] -= k * (.45 + Math.sin(t * 2.7) * .25); HOV[15] -= k * .3; HOV[18] -= k * .3; HOV[PX + 1] -= k * .45;
+    }
+    flightPose(FLY, t, H.boostK, sp, P, H.bank * sstep(14, 40, sp));
+    if (Wt.skim > .01) { const k = Wt.skim; FLY[18] = lerp(FLY[18], -1.45, k); FLY[20] = lerp(FLY[20], -.35, k); FLY[24] = lerp(FLY[24], -.12, k); FLY[14] -= .15 * k; }
     mix(AIRB, HOV, FLY, Wt.f);
     if (Wt.gw > .001) {
-      idlePose(IDL, t, P); gaitPose(GAIT, H.ph, Wt.run, Wt.spk, P);
-      mix(GND, IDL, GAIT, Wt.gk); mix(BASE, AIRB, GND, Wt.gw);
+      idlePose(IDL, t, P); gaitPose(GAIT, H.ph, Wt.run, Wt.spk, P, 2 * step / R.sc);
+      mix(GND, IDL, GAIT, Wt.gk);
+      mix(GND, GND, SKID, Wt.skid); mix(GND, GND, STAGGER, Wt.stag * (1 - Wt.gk * .6));
+      if (Wt.wall > .01) { mix(GND, GND, WALLP, Wt.wall); const e = Math.sin(t * 23) * .02 * Wt.wall; GND[15] += e; GND[18] -= e; GND[PX + 2] += Math.sin(t * 2.4) * .03 * Wt.wall; }
+      mix(GND, GND, SIDEHOP, Wt.hop);
+      mix(BASE, AIRB, GND, Wt.gw);
     } else BASE.set(AIRB);
     mix(BASE, BASE, FALLP, Wt.fall);
-    if (Wt.fall > .01) { const k = Wt.fall * .25; BASE[15] += Math.sin(t * 9) * k; BASE[18] += Math.sin(t * 8 + 2) * k; }
+    if (Wt.fall > .01) { const k = Wt.fall * .3; BASE[15] += Math.sin(t * 9) * k; BASE[18] += Math.sin(t * 8 + 2) * k; BASE[33] += Math.sin(t * 6) * k * .5; BASE[36] -= Math.sin(t * 6) * k * .5; }
+    mix(BASE, BASE, LEAPU, Wt.lup); mix(BASE, BASE, LEAPD, Wt.ldn);
     mix(BASE, BASE, BRAKE, Wt.brake);
     mix(BASE, BASE, LAUNCH, Wt.launch);
+    mix(BASE, BASE, WALLA, Wt.walla);
     mix(BASE, BASE, DASH, Wt.dash);
+    mix(BASE, BASE, BRACE, Wt.smash);
+    mix(BASE, BASE, TUCK, Wt.tuck);
     mix(BASE, BASE, SLAMP, Wt.slam);
     mix(BASE, BASE, HERO, Wt.hard);
 
-    // action layer
-    let wT = 0;
-    if (H.act) { evalAct(H.act, X); wT = 1; lastMask = H.act.mask; }
-    else if (H.held) { X.set(bigHeld ? CARRY_B : CARRY_P); wT = 1; lastMask = M_UP; }
-    else if (H.comboT > 0 && !H.dash && !H.slam) { X.set(GUARD); wT = 1; lastMask = M_UP; }
-    Wt.w = snap ? wT : lerp(Wt.w, wT, ex(wT > Wt.w ? 35 : 7, adt));
-    mixM(F, BASE, X, Wt.w, lastMask);
+    // waiting: now and then look around, crack the knuckles, roll the shoulders...
+    if (sp < 1.2 && !act && !H.held && !ko && H.comboT <= 0 && !H.slam && H.hardT <= 0 && !(air && H.falling) && !(H.leapK > 0) && Wt.wall < .1) {
+      H.idleT += adt;
+      if (!H.gest && H.idleT > (H.nextG || 4.5)) { const L = air ? GEST_AIR : H.D.weapon ? GEST_AXE : GEST, g = L[Math.floor(rnd() * L.length)]; H.gest = { k: g[0], d: g[1], t: 0, w: 0, T: g[0].length * g[1] }; }
+    } else { H.idleT = 0; if (H.gest) H.gest.t = H.gest.T; }
+    if (H.gest) {
+      const g = H.gest; g.t += adt; const f = Math.max(0, g.t / g.d - .5), i = Math.min(g.k.length - 1, Math.floor(f)), n = Math.min(g.k.length - 1, i + 1);
+      mix(X2, g.k[i], g.k[n], EASE[0](clamp((f - i) * 1.6, 0, 1)));
+      g.w = lerp(g.w, g.t < g.T ? 1 : 0, ex(g.t < g.T ? 5 : 8, adt)); mixM(BASE, BASE, X2, g.w, M_UP);
+      if (g.t >= g.T && g.w < .02) { H.gest = null; H.idleT = 0; H.nextG = 3 + rnd() * 5; }
+    }
 
-    // additive layers: landing crouch, flinch spring, head aim
-    if (!air || H.launchT > 0) addS(F, CROUCH, H.landK * (1 - Wt.hard));
+    // action layer: upper body and legs have their own weights, so the legs can keep running under a punch
+    const still = 1 - sstep(1.5, 5, hs);
+    let wT = 0, lT = 0;
+    if (act) { evalAct(act, X); wT = 1; lT = act.mask === M_ALL ? 1 : air ? (act.kind === 'grab' ? 0 : 1) : act.slide || act.lunge ? 1 : still; }
+    else if (H.held) { X.set(bigHeld ? CARRY_B : CARRY_P); wT = 1; lT = air ? 0 : still * (1 - Wt.gk); }
+    else if (H.comboT > 0 && !H.dash && !H.slam && H.skidT <= 0) { X.set(air ? GUARD_A : GUARD); wT = 1; lT = air ? .6 : still * (1 - Wt.gk); if (Wt.f > .3 && air) { wT = 0; lT = 0; } }
+    Wt.w = snap ? wT : lerp(Wt.w, wT, ex(wT > Wt.w ? 35 : 7, adt)); Wt.l = snap ? lT : lerp(Wt.l, lT, ex(lT > Wt.l ? (act ? 35 : 9) : 9, adt));
+    mixW(F, BASE, X, Wt.w, Wt.l);
+    if (Wt.load > .01) { // the heavier the load, the deeper the knees and the more the arms shake
+      const k = Wt.load, w = act && act.kind === 'throw' ? .3 : 1; addS(F, STRAIN, k * w);
+      F[21] += Math.sin(t * 31) * .035 * k; F[24] += Math.sin(t * 27 + 1) * .035 * k; F[J.spine * 3 + 2] += Math.sin(t * 1.9) * .05 * k;
+    }
+
+    // additive layers: landing crouch, flinch springs, head aim
+    if (!air || H.launchT > 0) addS(F, CROUCH, H.landK * (1 - Wt.hard) * (1 - Wt.stag * .6));
     H.landK *= Math.exp(-(H.launchT > 0 ? 0 : 5) * adt);
     H.flv += (-70 * H.fl - 9 * H.flv) * adt; H.fl += H.flv * adt;
     H.fl = clamp(H.fl, -.6, .6);
     F[J.spine * 3] -= H.fl * .4; F[J.head * 3] -= H.fl * .7; F[5 * 3] -= H.fl * .3; F[6 * 3] -= H.fl * .3;
-    const up = 1 - Wt.f;
-    F[J.head * 3] += -pitch * .35 * up * (1 - Wt.w * .5);
-    if (!air) {
-      const rel = wrapA(Math.atan2(camFF.x, camFF.z) - H.face), k = Math.abs(rel) < 1.7 ? 1 : 0;
-      F[J.head * 3 + 1] += clamp(rel, -1, 1) * .55 * k; F[J.neck * 3 + 1] += clamp(rel, -1, 1) * .25 * k;
+    { const n = adt > .02 ? 2 : 1, h = adt / n; for (let i = 0; i < n; i++) { H.rpv += (-135 * H.rp - 13 * H.rpv) * h; H.rp += H.rpv * h; H.rrv += (-135 * H.rr - 13 * H.rrv) * h; H.rr += H.rrv * h; H.rtv += (-110 * H.rt - 12 * H.rtv) * h; H.rt += H.rtv * h; } }
+    if (!ko) {
+      const a = clamp(H.rp, -.7, .7), b = clamp(H.rr, -.7, .7), c = clamp(H.rt, -.7, .7);
+      F[3] += a * .55; F[6] += a * .45; F[12] += a * .6; F[5] += b * .55; F[8] += b * .3; F[14] += b * .6; F[4] += c * .5; F[7] += c * .4; F[17] += Math.abs(a) * .35; F[20] -= Math.abs(a) * .35;
     }
+    const up = 1 - Wt.f;
+    F[J.head * 3] += -pitch * .35 * up * (1 - Wt.w * .5) * (ko ? 0 : 1);
+    if (!air && !ko) {
+      const rel = wrapA(Math.atan2(camFF.x, camFF.z) - H.face), k = Math.abs(rel) < 1.7 && !H.gest ? 1 : 0;
+      H.lookK = lerp(H.lookK || 0, clamp(rel, -1, 1) * k, ex(8, adt));
+      F[J.head * 3 + 1] += H.lookK * .55; F[J.neck * 3 + 1] += H.lookK * .25;
+    }
+    // knocked out: a clip takes over the whole body
+    if (ko) {
+      if (ko.st === 'fall') { // limp in the air, arms and legs dragged behind
+        const s = ko.side === 'back' ? -1 : 1; X2.set(s < 0 ? HVBA : HVFA); X2[0] = s * lerp(.7, 1.4, sstep(0, .7, ko.t)); X2[2] = Math.sin(t * 2.1) * .12;
+        const w1 = Math.sin(t * 7.3) * .16, w2 = Math.sin(t * 6.1 + 2) * .16; X2[15] += w1; X2[18] += w2; X2[21] = X2[24] = -.3; X2[33] += w2 * .8; X2[36] -= w1 * .8; X2[12] = s * .35;
+        mix(KOF, KOB, X2, EASE[0](clamp(ko.t / .3, 0, 1)));
+      } else AK.clip(ko.st === 'up' ? AK.CLIPS.GETUP[ko.side] : ko.clip, ko.t, KOB, KOF);
+      Wt.ko = 1; F.set(KOF);
+    } else if (Wt.ko > .001) { Wt.ko = snap ? 0 : Wt.ko * Math.exp(-7 * adt); mix(F, F, KOF, Wt.ko); }
     writeRig(F);
 
     // ---------- root orientation: upright (facing + lean) ↔ flight (along velocity, banked)
     const camYaw = Math.atan2(camFF.x, camFF.z);
     let faceT = H.face, fr = 10;
-    if (H.act && H.act.yaw != null) { faceT = H.act.yaw; fr = 24; }
+    if (ko) { if (ko.st === 'up') faceT = H.face; }
+    else if (H.wallT > 0 && !H.act && (H.wallAir ? air && camFF.x * H.wallX + camFF.z * H.wallZ > .3 : !air && hs < 2)) { faceT = Math.atan2(H.wallX, H.wallZ); fr = 12; }
+    else if (H.act && H.act.yaw != null) { faceT = H.act.yaw; fr = 24; }
     else if (H.held && air) faceT = camYaw;
     else if (!air) { if (hs > .8 && H.hardT <= .35) faceT = Math.atan2(vel.x, vel.z); fr = 14; }
     else faceT = camYaw;
@@ -1007,6 +1203,7 @@
       _v.set(vel.x * .0065, 0, vel.z * .0065).addScaledVector(H.acc, .0016);
       if (H.brake) _v.set(-vel.x * .012, 0, -vel.z * .012);
     } else { _v.set(H.acc.x * .01 + vel.x * .004, 0, H.acc.z * .01 + vel.z * .004); }
+    if (ko) _v.set(0, 0, 0);
     _v.y = 0; const ll = _v.length(); if (ll > .55) _v.multiplyScalar(.55 / ll);
     H.lean.lerp(_v, snap ? 1 : ex(6, adt));
     _y.set(H.lean.x, 1, H.lean.z).normalize();
@@ -1036,7 +1233,21 @@
     if (H.spinT > 0) { _qc.setFromAxisAngle(_y.set(0, 1, 0), t * 19); r.quaternion.multiply(_qc); }
     if (H.act && H.act.track) H.act.yaw = Math.atan2(camF.x, camF.z);
     r.position.copy(H.pos);
-    if (air) r.position.y += Math.sin(time * 2.2) * .12 * R.sc * (1 - Wt.f) * (1 - Wt.fall) * (1 - Wt.slam);
+    if (air && !ko) r.position.y += Math.sin(time * 2.2) * .12 * R.sc * (1 - Wt.f) * (1 - Wt.fall) * (1 - Wt.slam);
+    // ---------- contact: nothing sinks into or hangs above the ground, planted feet stay where they are
+    if (ko && air) { // drifting on the water
+      const g = groundH(H.pos.x, H.pos.z); if (supWater && H.pos.y + R.footY - g < .4) { settleFeet(1, 1, true); if (jo[0]) jo[0].position.y += Math.sin(t * 1.6) * .06 - .1 * R.sc; }
+    } else if (Wt.gw > .02 || ko) {
+      settleFeet(ko ? 1 : Wt.gw, ko ? 1 : 1 - Wt.gk, !!ko || Wt.hard > .3 || Wt.ko > .3);
+      if (ko && ko.st === 'lie' && ko.t < .3 && jo[0]) jo[0].position.y += ko.bounce * Math.sin(PI * ko.t / .3);
+      const loose = ko || air || Wt.ko > .1 || H.dodgeT > 0 || H.spinT > 0 || (act && (act.lunge || act.slide)) || H.skidT > 0;
+      if (R.legs) { if (loose) H.feet.on = false; else lockFeet(md, R.D, H.feet, Wt.gw * (1 - Wt.gk) * (1 - Wt.gk), adt, .15); }
+    } else H.feet.on = false;
+    // both hands on the haft while the great axe swings
+    const twoT = act && act.axe && H.armed && !H.held ? 1 : 0; sm('two', twoT, 14);
+    if (Wt.two > .02 && md.handR && md.handL && jo[5] && jo[7]) {
+      const ax = md.handR.children[0]; if (ax && ax.visible) { r.updateMatrixWorld(true); _hp.set(0, -.42, 0).applyMatrix4(ax.matrixWorld); ik2(jo[5], jo[7], md.handL, _hp, 1, Wt.two); }
+    }
     // relative wind for cloth
     _v.copy(vel).negate();
     secondary(adt, t, _v, snap);
@@ -1053,7 +1264,8 @@
     _v3.addScaledVector(_v2, w * .08);
     const dl = _v3.length() || 1;
     if (_v3.z > -.06 * dl) _v3.z = -.06 * dl;   // stays behind the body
-    const thT = clamp(Math.atan2(-_v3.z, -_v3.y), 0, 2.7), phT = clamp(Math.atan2(_v3.x, Math.hypot(_v3.y, _v3.z)) * .8, -.8, .8);
+    const flat = hero.ko && hero.ko.side === 'back' && hero.ko.st !== 'fall';   // lying on the cape
+    const thT = clamp(Math.atan2(-_v3.z, -_v3.y), 0, flat ? .1 : 2.7), phT = clamp(Math.atan2(_v3.x, Math.hypot(_v3.y, _v3.z)) * .8, -.8, .8);
     const flut = sstep(3, 40, w) * (.5 + .5 * sstep(40, 200, w));
     if (snap || dt > .1) { cs.th = thT; cs.ph = phT; cs.thv = cs.phv = 0; }
     else {
