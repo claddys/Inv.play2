@@ -1,4 +1,4 @@
-/* Skybreaker — interface: modular menu screens, HUD, toasts, touch controls */
+/* Skybreaker — interface: modular menu screens, HUD, toasts.  Touch controls and phone support: touch.js */
 (() => {
   const SB = window.SB, U = SB.U, A = SB.A;
   const { clamp } = U;
@@ -58,6 +58,16 @@
     redo: '<path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/>',
     exit: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>',
     speed: '<path d="M12 14l4-4M3.5 17a9 9 0 1117 0"/>',
+    up: '<path d="M5 13l7-7 7 7M5 20l7-7 7 7"/>',
+    dn: '<path d="M5 4l7 7 7-7M5 11l7 7 7-7"/>',
+    leap: '<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 21c3-4 13-4 16 0"/>',
+    dash: '<path d="M4 5l7 7-7 7M12 5l7 7-7 7"/>',
+    toss: '<circle cx="17" cy="7" r="4"/><path d="M3 20c1-5 4-9 8-11M3 13c1-2 2-3 4-5M9 21c0-3 2-6 4-8"/>',
+    roll: '<path d="M5 12a7 7 0 1112 5M5 12l-3-3M5 12l3-3"/><circle cx="12" cy="12" r="1.5"/>',
+    stick: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/>',
+    drag: '<path d="M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3M12 5v2M12 17v2"/>',
+    rotate: '<rect x="8" y="3" width="8" height="13" rx="1.5"/><path d="M4 15c0 4 4 6 9 6M10 18.5l3 2.5-3 2.5"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
     arrow: '<path d="M12 2l8 18-8-5-8 5z" fill="currentColor"/>',
   };
   const I = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24">${P[n] || ''}</svg>`;
@@ -106,6 +116,15 @@
       { type: 'toggle', key: 'invertY', label: 'Invert vertical look' },
       { type: 'seg', key: 'touch', label: 'Touch controls', desc: 'On-screen stick and buttons.', opts: [['auto', 'Auto'], ['on', 'On'], ['off', 'Off']] },
     ],
+    // shown inside the Controls tab on devices with a touchscreen
+    touch: [
+      { type: 'range', key: 'touchSens', label: 'Touch look speed', desc: 'How far the camera turns when you drag.', min: .4, max: 2.5, step: .05, fmt: v => v.toFixed(2) + 'x' },
+      { type: 'range', key: 'touchSize', label: 'Button size', min: .85, max: 1.4, step: .05, fmt: pct },
+      { type: 'range', key: 'touchAlpha', label: 'Button opacity', min: .3, max: 1, step: .05, fmt: pct },
+      { type: 'toggle', key: 'lefty', label: 'Left-handed layout', desc: 'Stick on the right, buttons on the left.' },
+      { type: 'toggle', key: 'haptics', label: 'Vibration', desc: 'A short buzz on button presses, where the device supports it.' },
+      { type: 'toggle', key: 'autoFull', label: 'Fullscreen when playing', desc: 'Phones also turn to landscape, where the browser allows it.' },
+    ],
     camera: [
       { type: 'range', key: 'fov', label: 'Field of view', min: 55, max: 95, step: 1, fmt: v => v + '°' },
       { type: 'range', key: 'camDist', label: 'Camera distance', min: .6, max: 1.8, step: .05, fmt: pct },
@@ -132,7 +151,7 @@
   ];
 
   /* ---------- shell ---------- */
-  const menu = $('#menu'), hud = $('#hud'), modal = $('#modal'), toasts = $('#toasts'), touch = $('#touch');
+  const menu = $('#menu'), hud = $('#hud'), modal = $('#modal'), toasts = $('#toasts'), touch = $('#touch'); // #touch belongs to touch.js
   const NAV = [['home', 'Home', 'home'], ['play', 'Play', 'play'], ['character', 'Character', 'user'], ['settings', 'Settings', 'gear'], ['extras', 'Extras', 'star']];
   let cur = null, stack = [], inGame = false;
   UI.state = { charIdx: prof.hero, setTab: 'graphics', exTab: 'achievements' };
@@ -144,7 +163,7 @@
   function shell(name, body) {
     const top = inGame ? `<div class="topbar">${LOGO}<div style="margin-left:auto"></div></div>` :
       `<div class="topbar">${LOGO}<nav class="tabs">${C.tabs(NAV, name, 'data-nav', 'tab')}</nav>${pcard()}</div>`;
-    const foot = name === 'home' && !inGame ? `<div class="footer">${I('star')} <span>v3.0</span></div>` : `<div class="footer"><button data-back><kbd>Esc</kbd> Back</button></div>`;
+    const foot = name === 'home' && !inGame ? `<div class="footer">${I('star')} <span>v3.0</span></div>` : `<div class="footer back"><button data-back><kbd>Esc</kbd>${I('back', 'i tc')} Back</button></div>`;
     return top + `<div id="screen">${body}</div>` + foot;
   }
 
@@ -157,7 +176,7 @@
     render() {
       const D = hero(), n = A.HEROES.length, T = UI.thumbs;
       const best = prof.best.race ? fmtT(prof.best.race) + 's' : '—';
-      return `<div class="home">
+      return `<div class="home"><div class="stage"></div>
         <div class="news panel"><div class="lbl" style="display:flex;gap:8px;align-items:center;color:var(--gold)">${I('news')} News &amp; updates</div>
           ${UPDATES[0].items.slice(0, 3).map(t => `<div class="it"><div class="dot"></div><div><div class="tt">${esc(t.split(':')[0])}</div>${t.includes(':') ? `<div class="ds">${esc(t.split(':')[1])}</div>` : ''}</div></div>`).join('')}
           <button class="btn ghost sm" data-go="extras" data-extab="updates" style="margin-top:6px">All updates</button></div>
@@ -194,7 +213,7 @@
         <div class="pcardx panel"><div class="th" style="${T.sandbox ? `background-image:url(${T.sandbox})` : ''}"></div><div class="bd">
           <div><div class="lbl" style="color:var(--gold)">Free roam</div><div class="t">Sandbox</div></div>
           <ul><li>${I('city')} A whole city to tear apart, block by block</li><li>${I('hand')} Lift cars, buses, people, building chunks and the street itself</li>
-          <li>${I('bolt')} Break the sound barrier, chain explosions, build combos</li><li>${I('redo')} Press R to rebuild the city any time</li></ul>
+          <li>${I('bolt')} Break the sound barrier, chain explosions, build combos</li><li>${I('redo')} <span class="kb">Press R to rebuild the city any time</span><span class="tc">Rebuild the city any time from the pause menu</span></li></ul>
           <div class="go"><div class="best">Best score<br><b>${fmt(prof.best.score)}</b></div><button class="btn" data-start="sandbox">${I('play')} Start sandbox</button></div></div></div>
         <div class="pcardx panel"><div class="th" style="${T.race ? `background-image:url(${T.race})` : ''}"></div><div class="bd">
           <div><div class="lbl" style="color:var(--gold)">Time trial</div><div class="t">Racing</div></div>
@@ -211,7 +230,7 @@
     render() {
       const i = UI.state.charIdx, D = A.HEROES[i], n = A.HEROES.length, sel = i === prof.hero;
       const stats = statRows(D);
-      return `<div class="charx">
+      return `<div class="charx"><div class="stage"></div>
         <div class="roster">${A.HEROES.map((h, k) => `<button class="rcard${k === i ? ' on' : ''}" data-pick="${k}">
           <div class="pt" style="${UI.thumbs.portraits[k] ? `background-image:url(${UI.thumbs.portraits[k]})` : `background:${h.suit}`}"></div>
           <div><div class="n">${esc(h.name)}</div><div class="r">${esc(h.role)}</div>${k === prof.hero ? '<div class="sel">● SELECTED</div>' : ''}</div><span class="num">${pad(k + 1)}</span></button>`).join('')}</div>
@@ -242,8 +261,13 @@
     view: 'home', cls: 'dim',
     render() {
       const t = UI.state.setTab;
-      let body = SETTINGS[t].map(C.field).join('');
-      if (t === 'controls') body += `<div class="lbl" style="margin:18px 0 4px">Keyboard &amp; mouse</div><div class="keys">${keys().map(([l, k]) => C.keyrow(l, k)).join('')}</div>`;
+      let body = SETTINGS[t].filter(f => f.key !== 'sens' || !SB.isTouch()).map(C.field).join('');
+      if (t === 'controls') {
+        const tch = SB.isTouch();
+        if (tch || SB.device.hasTouch) body += `<div class="lbl" style="margin:18px 0 4px">Touch</div>${SETTINGS.touch.map(C.field).join('')}`;
+        if (tch) body += `<div class="lbl" style="margin:18px 0 4px">On-screen controls</div>${UI.touchHelp()}`;
+        else body += `<div class="lbl" style="margin:18px 0 4px">Keyboard &amp; mouse</div><div class="keys">${keys().map(([l, k]) => C.keyrow(l, k)).join('')}</div>`;
+      }
       return `<div class="sheet panel"><div class="hd"><h2 class="h"><small>OPTIONS</small>Settings</h2></div>
         <div class="subtabs">${C.tabs([['graphics', 'Graphics', 'full'], ['world', 'World', 'city'], ['audio', 'Audio', 'wind'], ['controls', 'Controls', 'keys'], ['camera', 'Camera', 'user']], t)}</div>
         <div class="bd">${body}</div>
@@ -295,10 +319,11 @@
   /* ---------- navigation ---------- */
   function mount(name) {
     const s = S[name];
-    menu.className = s.cls || '';
+    menu.className = `${s.cls || ''} s-${name}${inGame ? ' ingame' : ''}`;
     menu.innerHTML = shell(name, s.render());
     if (s.bind) s.bind($('#screen', menu));
     SB.G.setView(s.view || 'home');
+    if (UI.onMount) UI.onMount();
   }
   UI.show = (name, push = true) => {
     if (cur && cur !== name && S[cur].leave) S[cur].leave();
@@ -308,7 +333,12 @@
     menu.classList.remove('hidden');
     mount(name);
   };
-  UI.refresh = () => { if (cur && !menu.classList.contains('hidden')) { const sc = $('#screen .bd', menu), y = sc ? sc.scrollTop : 0; mount(cur); const s2 = $('#screen .bd', menu); if (s2) s2.scrollTop = y; } };
+  const SCROLL = ['#screen', '.sheet', '#screen .bd', '.subtabs', '.roster', '.cinfo'];
+  UI.refresh = () => { if (cur && !menu.classList.contains('hidden')) {
+    // keep every scrolling part where it was
+    const at = SCROLL.map(q => { const e = $(q, menu); return e ? [e.scrollTop, e.scrollLeft] : [0, 0]; });
+    mount(cur); SCROLL.forEach((q, i) => { const e = $(q, menu); if (e) { e.scrollTop = at[i][0]; e.scrollLeft = at[i][1]; } });
+  } };
   UI.showMenu = (name = 'home') => {
     inGame = false; stack = []; cur = null;
     hud.classList.add('hidden'); touch.classList.add('hidden'); closeModal();
@@ -324,7 +354,7 @@
   menu.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.nav) { SB.audio.ui(); stack = []; UI.show(t.dataset.nav, false); if (t.dataset.nav !== 'home') stack = ['home']; return; }
-    if (t.dataset.start) { SB.audio.init(); SB.audio.ui(); t.dataset.start === 'race' ? SB.G.startRace() : SB.G.startSandbox(); return; }
+    if (t.dataset.start) { SB.audio.init(); SB.audio.ui(); UI.goFull(); t.dataset.start === 'race' ? SB.G.startRace() : SB.G.startSandbox(); return; }
     if (t.dataset.go) { SB.audio.ui(); if (t.dataset.extab) UI.state.exTab = t.dataset.extab; UI.show(t.dataset.go); return; }
     if (t.hasAttribute('data-back')) { SB.audio.ui(); UI.back(); return; }
     const tile = t.dataset.tile;
@@ -333,33 +363,35 @@
       if (tile === 'character' || tile === 'settings') UI.show(tile);
       else if (tile === 'achievements' || tile === 'stats') { UI.state.exTab = tile; UI.show('extras'); }
       else if (tile === 'controls') UI.controls();
-      else if (tile === 'fullscreen') { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => UI.toast('Fullscreen unavailable', 'This page is not allowed to go full screen here', 'full')); } catch (err) { } }
+      else if (tile === 'fullscreen') UI.toggleFull();
     }
   });
 
   /* ---------- modal: pause, controls, results ---------- */
-  function openModal(kind, html) { modal.dataset.kind = kind; modal.innerHTML = html; modal.classList.remove('hidden'); }
+  function openModal(kind, html) { UI.releaseTouch(); modal.dataset.kind = kind; modal.innerHTML = html; modal.classList.remove('hidden'); }
   function closeModal() { modal.classList.add('hidden'); modal.innerHTML = ''; modal.dataset.kind = ''; }
   UI.showPause = () => {
     menu.classList.add('hidden');
-    const race = SB.G.st.mode === 'race';
+    const race = SB.G.st.mode === 'race', tch = SB.isTouch();
     openModal('pause', `<div class="dlg panel"><h2 class="h"><small>${race ? 'RACING' : 'SANDBOX'}</small>Paused</h2>
       <button class="btn" data-m="resume">${I('play')} Resume</button>
-      <button class="btn ghost" data-m="restart">${I('redo')} ${race ? 'Restart race' : 'Rebuild city &amp; restart'}</button>
+      ${tch ? `<div class="hswitch" aria-label="Switch hero">${A.HEROES.map((h, i) => `<button data-m="hero" data-i="${i}" class="${i === SB.G.hero.idx ? 'on' : ''}" ${race && h.flight === false ? 'disabled' : ''} aria-label="${esc(h.name)}"><span class="pt" style="${UI.thumbs.portraits[i] ? `background-image:url(${UI.thumbs.portraits[i]})` : ''}"></span><span class="n">${esc(h.name)}</span></button>`).join('')}</div>` : ''}
+      ${tch && SB.G.st.mode === 'sandbox' ? `<button class="btn ghost" data-m="rebuild">${I('city')} Rebuild city</button>` : ''}
+      <button class="btn ghost" data-m="restart">${I('redo')} ${race ? 'Restart race' : tch ? 'Restart' : 'Rebuild city &amp; restart'}</button>
       <button class="btn ghost" data-m="settings">${I('gear')} Settings</button>
       <button class="btn ghost" data-m="controls">${I('keys')} Controls</button>
       <button class="btn ghost" data-m="quit">${I('exit')} Quit to menu</button></div>`);
   };
   UI.hidePause = () => { closeModal(); menu.classList.add('hidden'); };
   UI.controls = () => {
+    const tch = SB.isTouch();
     openModal('controls', `<div class="dlg wide panel"><h2 class="h"><small>HOW TO PLAY</small>Controls</h2>
-      <div class="keys">${keys().map(([l, k]) => C.keyrow(l, k)).join('')}</div>
+      ${tch ? UI.touchHelp() : `<div class="keys">${keys().map(([l, k]) => C.keyrow(l, k)).join('')}</div>`}
       <p style="margin:6px 0 0;color:var(--dim);font-size:14px;line-height:1.5">Fly straight through buildings to punch holes in them. Knock out enough of a floor and everything above comes down.
-      Grab near a car, a person, a wall, or low over the street to lift it, then throw it where you're looking. Dive from high up with F for the biggest slam.</p>
+      Grab near a car, a person, a wall, or low over the street to lift it, then throw it where you're looking. Dive from high up with ${tch ? 'Slam' : 'F'} for the biggest slam.</p>
       <button class="btn" data-m="close" style="margin-top:8px">Got it</button></div>`);
   };
   UI.results = r => {
-    G_releaseTouch();
     const m = r.medals;
     openModal('results', `<div class="dlg panel res"><h2 class="h"><small>RACE COMPLETE</small>Finish!</h2>
       ${r.medal ? `<div class="medalbig m ${r.medal}"></div><div class="lbl" style="color:#fff">${r.medal} medal</div>` : `<div class="lbl">No medal: beat ${m[2]}s for bronze</div>`}
@@ -373,9 +405,11 @@
     SB.audio.ui();
     const m = b.dataset.m;
     if (m === 'resume') SB.G.resume();
-    else if (m === 'restart' || m === 'retry') { closeModal(); SB.G.restart(); }
+    else if (m === 'restart' || m === 'retry') { closeModal(); UI.goFull(); SB.G.restart(); }
     else if (m === 'settings') { closeModal(); stack = []; cur = null; UI.show('settings', false); }
     else if (m === 'controls') UI.controls();
+    else if (m === 'hero') { SB.G.setHero(+b.dataset.i); UI.showPause(); }
+    else if (m === 'rebuild') { SB.G.rebuild(); SB.G.resume(); }
     else if (m === 'close') { if (inGame) UI.showPause(); else closeModal(); }
     else if (m === 'quit') { closeModal(); SB.G.quitToMenu(); }
   });
@@ -435,7 +469,7 @@
     inGame = true; cur = null; stack = [];
     menu.classList.add('hidden'); closeModal();
     hud.classList.remove('hidden');
-    H.hRace.classList.toggle('hidden', mode !== 'race');
+    H.hRace.classList.toggle('hidden', mode !== 'race'); hud.classList.toggle('hrace-on', mode === 'race');
     H.hScoreBox.classList.toggle('hidden', mode === 'race');
     H.hTips.style.opacity = 1; tipT = 14;
     UI.onHero(SB.G.hero.idx);
@@ -478,6 +512,7 @@
   }
   UI.tick = dt => {
     const G = SB.G;
+    if (UI.viewTick) UI.viewTick(inGame);
     if (!inGame || !G || hud.classList.contains('hidden')) return;
     const st = G.st, hero = G.hero, sp = hero.vel.length(), kmh = sp * 3.6;
     setT('spV', fmt(kmh));
@@ -520,10 +555,9 @@
     if (G.abilities) {
       G.abilities.hud().forEach((a, i) => {
         const el = specials[i]; if (el.on !== !!a) { el.on = !!a; el.root.classList.toggle('hidden', !a); } if (!a) return;
-        if (el.name !== a.name) { el.name = a.name; el.root.children[1].innerHTML = I(a.icon); el.root.children[2].textContent = a.name; el.tb.textContent = a.name.toUpperCase(); }
+        if (el.name !== a.name) { el.name = a.name; el.root.children[1].innerHTML = I(a.icon); el.root.children[2].textContent = a.name; }
         el.root.classList.toggle('act', a.active); el.root.children[3].style.height = (a.cd * 100).toFixed(0) + '%';
       });
-      specials.forEach(s => s.tb.classList.toggle('hidden', !s.on));
       const lk = hero.leapK || 0; leapEl.classList.toggle('hidden', !lk); if (lk) leapEl.firstElementChild.style.width = (lk * 100).toFixed(0) + '%';
     }
     H.abSmashCd.style.height = (clamp(hero.dashCd / .55, 0, 1) * 100).toFixed(0) + '%';
@@ -532,56 +566,15 @@
       hintT = .15;
       const t = G.grabHint();
       setT('abGrabT', hero.held ? 'Throw' : 'Grab');
-      setT('hHintT', t); H.hHint.style.opacity = t ? 1 : 0;
+      UI.canGrab = !!t; setT('hHintT', t); H.hHint.style.opacity = t ? 1 : 0;
     }
     if (tipT > 0) { tipT -= dt; if (tipT <= 0) H.hTips.style.opacity = 0; }
-    mmT -= dt; if (mmT <= 0) { mmT = 1 / 20; drawMinimap(); }
+    mmT -= dt; if (mmT <= 0) { mmT = SB.device.coarse ? 1 / 12 : 1 / 20; drawMinimap(); }
+    UI.touchTick(dt);
   };
 
-  /* =================== touch controls =================== */
-  touch.innerHTML = `<div class="look" id="tLook"></div><div class="stick" id="tStick"><div class="knob" id="tKnob"></div></div>
-    <button class="tb" data-t="up" style="right:24px;bottom:200px">UP</button><button class="tb" data-t="down" style="right:24px;bottom:120px">DOWN</button>
-    <button class="tb" data-t="boost" style="right:104px;bottom:40px">BOOST</button><button class="tb" data-t="grab" style="right:184px;bottom:40px">GRAB</button>
-    <button class="tb" data-t="smash" style="right:104px;bottom:120px">SMASH</button><button class="tb" data-t="slam" style="right:24px;bottom:40px">SLAM</button>
-    <button class="tb" data-t="punch" style="right:184px;bottom:120px">PUNCH</button><button class="tb" data-t="dodge" style="right:264px;bottom:40px">DODGE</button>
-    <button class="tb" data-t="s0" style="right:264px;bottom:120px">G</button><button class="tb" data-t="s1" style="right:184px;bottom:200px">V</button><button class="tb" data-t="s2" style="right:104px;bottom:200px">T</button>`;
-  const specials = [0, 1, 2].map(i => ({ root: $('#abS' + i), tb: touch.querySelector(`[data-t="s${i}"]`), on: null, name: '' })), leapEl = $('#hLeap');
-  UI.applyTouch = () => {
-    const on = SB.G && SB.G.isTouch();
-    document.body.classList.toggle('touch', !!on);
-    touch.classList.toggle('hidden', !(on && inGame));
-  };
-  function G_releaseTouch() { const T = SB.G.T; T.mx = T.mz = 0; T.up = T.down = T.boost = false; $$('.tb', touch).forEach(b => b.classList.remove('on')); }
-  {
-    const stick = $('#tStick'), knob = $('#tKnob'), look = $('#tLook');
-    let sid = null, lid = null, lx = 0, ly = 0;
-    stick.addEventListener('pointerdown', e => { sid = e.pointerId; stick.setPointerCapture(sid); mv(e); });
-    stick.addEventListener('pointermove', e => { if (e.pointerId === sid) mv(e); });
-    const end = e => { if (e.pointerId !== sid) return; sid = null; SB.G.T.mx = SB.G.T.mz = 0; knob.style.transform = ''; };
-    stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
-    function mv(e) {
-      const r = stick.getBoundingClientRect(), x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2);
-      const l = Math.hypot(x, y), k = l > 1 ? 1 / l : 1;
-      SB.G.T.mx = x * k; SB.G.T.mz = -y * k;
-      knob.style.transform = `translate(${x * k * 44}px,${y * k * 44}px)`;
-    }
-    look.addEventListener('pointerdown', e => { lid = e.pointerId; look.setPointerCapture(lid); lx = e.clientX; ly = e.clientY; });
-    look.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; SB.G.touchLook(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; });
-    const lend = e => { if (e.pointerId === lid) lid = null; };
-    look.addEventListener('pointerup', lend); look.addEventListener('pointercancel', lend);
-    $$('.tb', touch).forEach(b => {
-      const k = b.dataset.t;
-      b.addEventListener('pointerdown', e => {
-        e.preventDefault(); SB.audio.init(); const T = SB.G.T;
-        if (k === 'up' || k === 'down' || k === 'boost') { T[k] = true; b.classList.add('on'); }
-        else if (k === 'grab') SB.G.grabOrThrow(); else if (k === 'smash') SB.G.smash(); else if (k === 'slam') SB.G.slam();
-        else if (k[0] === 's' && k.length === 2) SB.G.abilities.use(+k[1]);
-        else if (k === 'punch') (SB.G.punch || SB.G.grabOrThrow)(); else if (k === 'dodge' && SB.G.dodge) SB.G.dodge(T.mx >= 0 ? 1 : -1);
-      });
-      const up = () => { if (k === 'up' || k === 'down' || k === 'boost') { SB.G.T[k] = false; b.classList.remove('on'); } };
-      b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
-    });
-  }
+  const specials = [0, 1, 2].map(i => ({ root: $('#abS' + i), on: null, name: '' })), leapEl = $('#hLeap');
+  UI.inGame = () => inGame;
 
   /* ---------- loading ---------- */
   UI.loading = (p, txt) => { $('#loadBar').style.width = (p * 100).toFixed(0) + '%'; if (txt) $('#loadTxt').textContent = txt; };

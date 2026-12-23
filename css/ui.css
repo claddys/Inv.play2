@@ -286,60 +286,15 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 
 .rarrow svg { width: 46px; height: 46px; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .6)); }
 .rarrow span { position: absolute; top: 46px; font: 800 12px var(--fc); color: var(--gold2); text-shadow: 0 1px 4px #000; white-space: nowrap; }
 
-/* ---------- touch ---------- */
-#touch { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
-#touch .stick { position: absolute; left: 30px; bottom: 30px; width: 150px; height: 150px; border-radius: 50%; background: rgba(9, 17, 38, .35); border: 2px solid rgba(255, 255, 255, .18); pointer-events: auto; touch-action: none; }
-#touch .knob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%; background: rgba(255, 255, 255, .25); border: 2px solid rgba(255, 255, 255, .5); }
-#touch .look { position: absolute; right: 0; top: 0; width: 55%; height: 100%; pointer-events: auto; touch-action: none; }
-#touch .tb { position: absolute; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: rgba(9, 17, 38, .55); border: 2px solid rgba(255, 255, 255, .25); pointer-events: auto; touch-action: none;
-  font: 800 11px var(--fc); letter-spacing: .1em; color: #fff; text-align: center; }
-#touch .tb.on { background: var(--gold); color: #1a1405; }
-body.touch .tips, body.touch .xh, body.touch .abil-bar kbd { display: none; }
-body.touch .abil-bar { display: none; }
-body:not(.touch) .hpause { display: none; }
-
-/* ---------- responsive ---------- */
-@media (max-width: 1100px) {
-  .tab span { display: none; } .tab { padding: 0 16px; }
-  .tiles { grid-template-columns: repeat(3, 1fr); bottom: 60px; }
-  .tile { height: 60px; }
-  .nameplate { bottom: 228px; }
-  .news { display: none; }
-}
-@media (max-width: 820px) {
-  .topbar { height: 62px; padding: 0 12px; gap: 10px; }
-  .logo { font-size: 26px; } .logo span { display: none; }
-  .pcard { min-width: 0; padding: 4px; } .pcard > div:last-child { display: none; } .pcard .av { width: 38px; height: 38px; }
-  .tab { height: 36px; padding: 0 12px; }
-  #screen { overflow-y: auto; }
-  .home, .play, .charx { position: relative; inset: auto; min-height: 100%; }
-  .home { display: flex; flex-direction: column; gap: 14px; padding: 46vh 14px 70px; }
-  .nameplate, .modes, .tiles { position: static; width: auto; }
-  .nameplate { order: -1; }
-  .tiles { grid-template-columns: repeat(2, 1fr); }
-  .play { flex-direction: column; padding: 14px 14px 70px; justify-content: flex-start; }
-  .pcardx { width: 100%; }
-  .charx { flex-direction: column; padding: 14px 14px 70px; }
-  .roster { width: auto; flex-direction: row; overflow-x: auto; padding-top: 40vh; }
-  .rcard { flex: none; width: 210px; }
-  .cinfo { width: auto; }
-  .sheet { position: relative; left: auto; top: auto; transform: none; width: auto; margin: 6px 12px 70px; bottom: auto; min-height: calc(100% - 80px); }
-  .keys { grid-template-columns: 1fr; }
-  input[type=range] { width: 130px; }
-  .field { flex-wrap: wrap; }
-  .mmap { width: 120px; height: 120px; }
-  .hpause { right: 150px; }
-  .hscore .v { font-size: 34px; }
-  .speedo { transform: scale(.75); transform-origin: right bottom; right: 12px; bottom: 210px; }
-  .race .v { font-size: 26px; } .race > div { padding: 6px 12px; }
-  .footer { bottom: 14px; right: 14px; }
-}
+/* touch controls and every small-screen layout: css/mobile.css */
+.stage, .tc { display: none !important; }
 
 /* hero specials and Grimhorn's leap charge */
 .ab.sp { border-color: color-mix(in srgb, var(--acc) 45%, transparent); }
 .ab.sp .ic { color: var(--acc); }
 .ab.sp .t { white-space: nowrap; letter-spacing: .06em; }
-.ab.hidden, #touch .tb.hidden, .leap.hidden { display: none; }
+.ab.hidden, .leap.hidden { display: none; }
 .leap { position: absolute; left: 50%; top: 58%; width: 180px; height: 8px; transform: translateX(-50%); border-radius: 6px; background: rgba(9, 17, 38, .7); border: 1px solid rgba(255, 255, 255, .3); overflow: hidden; }
 .leap i { display: block; height: 100%; width: 0; background: var(--acc); }
 .tips { bottom: 118px !important; }
+body:not(.touch):not(.coarse) .hpause { display: none; }
