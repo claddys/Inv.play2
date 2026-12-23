@@ -32,7 +32,7 @@
     col: { armor: '#cfcbe8', dark: '#34324a', skin: '#8a76c4', glow: '#a855ff' },
   };
   const C = {
-    armor: '#d6d2ec', armor2: '#b9b2dc', lilac: '#a99fd4', suit: '#35334b', suit2: '#282639', violet: '#8468bd', plum: '#5c4888', glove: '#4b3d6e',
+    armor: '#d0cbec', armor2: '#b5aedb', lilac: '#a99fd4', suit: '#35334b', suit2: '#282639', violet: '#8468bd', plum: '#5c4888', glove: '#4b3d6e',
     skin: '#8c78c8', skinD: '#6b57a6', ink: '#0d0b16', skirt: '#1f1c2e', glow: '#a548ff', hot: '#eed2ff', gun: '#2e2b40', gun2: '#4a4560',
   };
 
@@ -96,10 +96,10 @@
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     if (cols) g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3));
-    return THREE_weld(g);
+    return weld(g);
   }
   // merge identical vertices (keeps the vertex count, and so the skinning cost, down)
-  function THREE_weld(g) {
+  function weld(g) {
     const A = Object.values(g.attributes).map(a => [a.array, a.itemSize]), names = Object.keys(g.attributes), n = g.attributes.position.count, map = new Map(), out = A.map(() => []), I = [];
     let c = 0;
     for (let k = 0; k < n; k++) {
@@ -351,7 +351,7 @@
       if (hi) for (const s of [1, -1]) stroke(B, (x, y, p, off) => { p[0] = x; p[1] = y; p[2] = fz(y) + .75 + off * 100; }, [[.2 * s, -4.95], [.95 * s, -4.75], [1.75 * s, -4.1], [1.5 * s, -3.2]], .35, 0, { m: HM, w: 'head', single: true });
     }
     // eyes: glowing almonds under the brow
-    plate(B, headF, { b: [[.19, .7], [.33, .25], [.52, .75], [.68, 2.05]], t: [[.19, .85], [.33, 1.45], [.52, 2.05], [.68, 2.15]] }, .0035, { m: HM, nu: 6, nv: 2, glow: 1, ink: .3, w: 'head', c: C.hot, sink: 0 });
+    plate(B, headF, { b: [[.17, .55], [.33, .0], [.53, .55], [.73, 2.1]], t: [[.17, .8], [.33, 1.5], [.53, 2.15], [.73, 2.25]] }, .0035, { m: HM, nu: 6, nv: 2, glow: 1, ink: .27, w: 'head', c: C.hot, sink: 0 });
     if (hi) plate(B, headF, { b: [[.36, .75], [.43, .62], [.5, .95]], t: [[.35, 1.35], [.42, 1.6], [.5, 1.6]] }, .0042, { m: HM, nu: 2, nv: 2, glow: 1, ink: 0, w: 'head', c: '#9a4be0', edge: '#9a4be0', sink: .003 });
     // ears: long fins growing out of the jaw hinge and temple, swept back and up
     {
@@ -363,23 +363,23 @@
 
     /* torso armour. Angles are from the front (0) round the left side (90°) to the back (180°); heights in metres */
     const A = { w: torsoW, c: C.armor }, k = heavy ? 1.35 : 1;
-    plate(B, torsoF, { b: [[0, 1.432], [.38, 1.4], [.9, 1.41], [1.28, 1.45]], t: [[0, 1.555], [.42, 1.598], [.8, 1.626], [1.4, 1.622]], r: [[1.28, 1.45], [1.42, 1.52], [1.4, 1.622]] }, .016 * k, { ...A, nu: 8, nv: 5, li: .3, ang: .42, h: (u, v) => .007 * k * sstep(0, .3, v) * sstep(1, .3, v) * sstep(0, .25, u) });
+    plate(B, torsoF, { b: [[0, 1.432], [.38, 1.4], [.9, 1.41], [1.28, 1.45]], t: [[0, 1.555], [.42, 1.598], [.8, 1.626], [1.4, 1.622]], r: [[1.28, 1.45], [1.42, 1.52], [1.4, 1.622]] }, .016 * k, { ...A, nu: 8, nv: 5, li: .3, ang: 1, h: (u, v) => .007 * k * sstep(0, .3, v) * sstep(1, .3, v) * sstep(0, .25, u) });
     plate(B, torsoF, { b: [[0, 1.362], [.34, 1.358], [.5, 1.33], [.72, 1.338], [1.12, 1.395]], t: [[0, 1.425], [.38, 1.393], [.9, 1.403], [1.14, 1.42]] }, .012 * k, { ...A, nu: 7, nv: 2, li: .3 });
     const ab = (y0, y1, a0, a1, c, off) => plate(B, torsoF, { b: [[-a0, y0], [-a0 * .6, y0 - .008], [a0 * .6, y0 - .008], [a0, y0]], t: [[-a1, y1], [a1, y1]], l: [[-a0, y0], [-a1 - .03, lerp(y0, y1, .5)], [-a1, y1]], r: [[a0, y0], [a1 + .03, lerp(y0, y1, .5)], [a1, y1]] }, off, { w: torsoW, c, nu: 6, nv: 2, single: true });
     ab(1.312, 1.352, .4, .36, C.lilac, .009); ab(1.25, 1.302, .37, .4, C.violet, .008); ab(1.152, 1.24, .24, .35, C.violet, .007);
     // back: one shield-shaped plate, then two lumbar plates
-    plate(B, torsoF, { b: [[PI, 1.362], [2.78, 1.372], [2.62, 1.41], [2.2, 1.455], [1.78, 1.5]], t: [[PI, 1.632], [2.6, 1.632], [2.05, 1.615], [1.7, 1.598]] }, .013 * k, { ...A, nu: 7, nv: 4, li: .3, h: (u, v) => .008 * k * g1(u, .45, .3) * g1(v, .55, .3) });
+    plate(B, torsoF, { b: [[PI, 1.362], [2.78, 1.372], [2.62, 1.41], [2.2, 1.455], [1.78, 1.5]], t: [[PI, 1.632], [2.6, 1.632], [2.05, 1.615], [1.7, 1.598]] }, .013 * k, { ...A, nu: 7, nv: 4, li: .3, ang: 1, h: (u, v) => .008 * k * g1(u, .45, .3) * g1(v, .55, .3) });
     stroke(B, torsoF, [[2.9, 1.585], [2.55, 1.575], [2.35, 1.54], [2.45, 1.49], [2.75, 1.455]], .005, .0225 * k + .001, { w: torsoW });
     plate(B, torsoF, { b: [[PI - .3, 1.268], [PI, 1.252], [PI + .3, 1.268]], t: [[PI - .42, 1.36], [PI, 1.35], [PI + .42, 1.36]] }, .008, { w: torsoW, c: C.violet, nu: 4, nv: 2, single: true });
     plate(B, torsoF, { b: [[PI - .08, 1.15], [PI + .08, 1.15]], t: [[PI - .3, 1.258], [PI, 1.242], [PI + .3, 1.258]] }, .007, { w: torsoW, c: C.violet, nu: 4, nv: 3, single: true });
     // collar: stands up behind the jaw, open at the throat
     const colF = (a, t, q, off) => { const r = .1 + off + t * .12 + .012 * abs(sin(a)); q[0] = sin(a) * r * 1.02; q[1] = 1.635 + t - Y0; q[2] = cos(a) * r * .95; };
-    plate(B, colF, { b: [[.42, -.026], [1.1, -.008], [PI, -.005]], t: [[.72, .058], [1.25, .088], [2.2, .092], [PI, .078]] }, .006, { ...A, nu: 7, nv: 2, li: 1, inside: C.armor2, shrink: .93, sink: -.002, m: MAT(0, 0, -.026), w: p => [['chest', .75], ['neck', .25]] });
+    plate(B, colF, { b: [[.42, -.026], [1.1, -.008], [PI, -.005]], t: [[.72, .062], [1.25, .096], [2.2, .108], [PI, .096]] }, .006, { ...A, nu: 7, nv: 2, li: 1, inside: C.armor2, shrink: .93, sink: -.002, m: MAT(0, 0, -.026), w: p => [['chest', .75], ['neck', .25]] });
 
     /* arms */
     const PF = (g) => (a, f, q, off) => { const r = 1 + (off + g) / .09, lo = f > PI / 2; q[0] = .095 * r * sin(f) * sin(a) + .006; q[1] = (lo ? .15 : .096) * r * cos(f) + .004; q[2] = .102 * r * sin(f) * cos(a); };
     const PM = MAT(J.shoulderL.x, J.shoulderL.y, J.shoulderL.z, 0, 0, .06), pw = p => { const c = sstep(.19, .1, p.x) * .5; return [['chest', c], ['shoulderL', 1 - c]]; };
-    const pad = (g, f0, f1, tip, c, off) => plate(B, PF(g), { b: [[-.72, f1 - .12], [.15, f1 + .02], [.95, tip], [PI / 2 + .35, tip - .06], [PI - .1, f1 + .02], [PI + .72, f1 - .1]], t: [[-.9, f0 + .18], [.5, f0], [PI - .5, f0], [PI + .9, f0 + .18]] }, off, { m: PM, w: pw, c, nu: 8, nv: 5, ang: .42, sink: -.012, h: (u, v) => .006 * g1(v, .5, .25) - .004 * g1(v, 0, .2) });
+    const pad = (g, f0, f1, tip, c, off) => plate(B, PF(g), { b: [[-.72, f1 - .12], [.15, f1 + .02], [.95, tip], [PI / 2 + .35, tip - .06], [PI - .1, f1 + .02], [PI + .72, f1 - .1]], t: [[-.9, f0 + .18], [.5, f0], [PI - .5, f0], [PI + .9, f0 + .18]] }, off, { m: PM, w: pw, c, nu: 8, nv: 5, ang: .7, sink: -.012, h: (u, v) => .006 * g1(v, .5, .25) - .004 * g1(v, 0, .2) });
     pad(0, .16, 1.84, 2.36, C.armor, .008);
     if (heavy) pad(.013, .24, 1.2, 1.42, C.armor2, .008);
     else stroke(B, PF(0), [[.3, .55], [.55, 1.15], [.9, 1.6], [1.5, 1.82]], .004, .0165, { m: PM, w: pw });
@@ -521,8 +521,8 @@
       muzzle: [0, 0, .1], grip2: null, bones: 'mountL',
       build(B, o) {
         turn(B, [[.022, 0], [.022, .12], [.03, .135], [.06, .135], [.068, .12], [.068, .098]], 24, { ...o, c: C.gun, ang: .4 });
-        turn(B, [[.05, .118], [.078, .11], [.084, .086], [.076, .076]], 24, { ...o, c: C.armor2, ang: .3 });
-        turn(B, [[.077, .079], [.074, .058], [.082, 0]], 20, { ...o, c: C.glow, glow: 1 }); turn(B, [[.081, .04], [.09, .02], [.092, 0]], 14, { ...o, c: C.hot, glow: 1 });
+        turn(B, [[.05, .118], [.078, .11], [.084, .092], [.076, .083]], 24, { ...o, c: C.armor2, ang: .3 });
+        turn(B, [[.077, .084], [.074, .06], [.082, 0]], 20, { ...o, c: C.glow, glow: 1 }); turn(B, [[.081, .04], [.09, .02], [.092, 0]], 14, { ...o, c: C.hot, glow: 1 });
         for (let i = 0; i < 8; i++) { // clamps round the rim
           const a = (i + .5) / 8 * TAU, c = cos(a), s = sin(a), big = i % 2, w = big ? .036 : .028;
           slab(B, [[.014, .112], [.014, .142], [.03, big ? .168 : .155], [.062, big ? .165 : .152], [.084, .135], [.084, .114]], (z, y) => w * lerp(.8, 1.1, sstep(.11, .165, y)), { ...o, c: big ? C.armor : C.armor2, map: v => { const x = v.x, y = v.y; v.x = x * c + y * s; v.y = y * c - x * s; return v; } });
