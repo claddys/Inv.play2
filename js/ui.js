@@ -32,6 +32,15 @@
     full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
     back: '<path d="M15 6l-6 6 6 6"/>',
     next: '<path d="M9 6l6 6-6 6"/>',
+    axe: '<path d="M5 21L15 7M12 4c4-2 8 0 9 4-3 0-5 1-7 4-1-3-3-5-2-8z"/>',
+    spin: '<path d="M20 12a8 8 0 11-3-6.2M20 3v5h-5"/>',
+    burst: '<path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>',
+    tower: '<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>',
+    crack: '<path d="M13 2l-3 7 4 3-5 4 2 6"/>',
+    dome: '<path d="M3 19a9 9 0 0118 0zM12 10v9M7 12l3 7M17 12l-3 7"/>',
+    well: '<circle cx="12" cy="12" r="2.5"/><path d="M12 4a8 8 0 018 8M12 20a8 8 0 01-8-8"/>',
+    beam: '<path d="M3 21L14 10M14 10l1-6 5 5-6 1M8 21l4-4"/>',
+    meteor: '<circle cx="8" cy="16" r="5"/><path d="M12 11l8-8M14 15l6-6M8 9l6-6"/>',
     bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
     fist: '<path d="M7 11V7a2 2 0 014 0v3M11 10V6a2 2 0 014 0v4M15 10V8a2 2 0 014 0v6a7 7 0 01-7 7h-1a6 6 0 01-6-6v-2a2 2 0 014 0"/>',
     hand: '<path d="M18 11V6a2 2 0 00-4 0M14 10V4a2 2 0 00-4 0v2M10 10.5V6a2 2 0 00-4 0v8a8 8 0 0016 0v-2a2 2 0 00-4 0"/>',
@@ -400,7 +409,9 @@
         <div class="ab" id="abGrab"><kbd>E</kbd><span class="ic">${I('hand')}</span><span class="t" id="abGrabT">Grab</span></div>
         <div class="ab" id="abSmash"><kbd>Q</kbd><span class="ic">${I('fist')}</span><span class="t">Smash</span><div class="cd" id="abSmashCd"></div></div>
         <div class="ab" id="abSlam"><kbd>F</kbd><span class="ic">${I('down')}</span><span class="t">Slam</span></div>
+        ${['G', 'V', 'T'].map((k, i) => `<div class="ab sp hidden" id="abS${i}"><kbd>${k}</kbd><span class="ic"></span><span class="t"></span><div class="cd"></div></div>`).join('')}
       </div>
+      <div class="leap hidden" id="hLeap"><i></i></div>
       <div class="speedo"><svg viewBox="0 0 200 150"><path d="M30 130 A80 80 0 1 1 170 130" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="10" stroke-linecap="round"/>
         <path id="spArc" d="M30 130 A80 80 0 1 1 170 130" fill="none" stroke="url(#spg)" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/>
         <defs><linearGradient id="spg" x1="0" x2="1"><stop offset="0" stop-color="#7fb3ff"/><stop offset=".6" stop-color="#ffd56a"/><stop offset="1" stop-color="#ff6a3d"/></linearGradient></defs></svg>
@@ -427,7 +438,7 @@
     H.hRace.classList.toggle('hidden', mode !== 'race');
     H.hScoreBox.classList.toggle('hidden', mode === 'race');
     H.hTips.style.opacity = 1; tipT = 14;
-    UI.onHero(prof.hero);
+    UI.onHero(SB.G.hero.idx);
     UI.applyTouch();
     for (const k in last) delete last[k];
   };
@@ -506,6 +517,15 @@
     H.abBoost.classList.toggle('act', !!G.boosting);
     H.abSlam.classList.toggle('act', !!hero.slam);
     H.abGrab.classList.toggle('act', !!hero.held);
+    if (G.abilities) {
+      G.abilities.hud().forEach((a, i) => {
+        const el = specials[i]; if (el.on !== !!a) { el.on = !!a; el.root.classList.toggle('hidden', !a); } if (!a) return;
+        if (el.name !== a.name) { el.name = a.name; el.root.children[1].innerHTML = I(a.icon); el.root.children[2].textContent = a.name; el.tb.textContent = a.name.toUpperCase(); }
+        el.root.classList.toggle('act', a.active); el.root.children[3].style.height = (a.cd * 100).toFixed(0) + '%';
+      });
+      specials.forEach(s => s.tb.classList.toggle('hidden', !s.on));
+      const lk = hero.leapK || 0; leapEl.classList.toggle('hidden', !lk); if (lk) leapEl.firstElementChild.style.width = (lk * 100).toFixed(0) + '%';
+    }
     H.abSmashCd.style.height = (clamp(hero.dashCd / .55, 0, 1) * 100).toFixed(0) + '%';
     hintT -= dt;
     if (hintT <= 0) {
@@ -523,7 +543,9 @@
     <button class="tb" data-t="up" style="right:24px;bottom:200px">UP</button><button class="tb" data-t="down" style="right:24px;bottom:120px">DOWN</button>
     <button class="tb" data-t="boost" style="right:104px;bottom:40px">BOOST</button><button class="tb" data-t="grab" style="right:184px;bottom:40px">GRAB</button>
     <button class="tb" data-t="smash" style="right:104px;bottom:120px">SMASH</button><button class="tb" data-t="slam" style="right:24px;bottom:40px">SLAM</button>
-    <button class="tb" data-t="punch" style="right:184px;bottom:120px">PUNCH</button><button class="tb" data-t="dodge" style="right:264px;bottom:40px">DODGE</button>`;
+    <button class="tb" data-t="punch" style="right:184px;bottom:120px">PUNCH</button><button class="tb" data-t="dodge" style="right:264px;bottom:40px">DODGE</button>
+    <button class="tb" data-t="s0" style="right:264px;bottom:120px">G</button><button class="tb" data-t="s1" style="right:184px;bottom:200px">V</button><button class="tb" data-t="s2" style="right:104px;bottom:200px">T</button>`;
+  const specials = [0, 1, 2].map(i => ({ root: $('#abS' + i), tb: touch.querySelector(`[data-t="s${i}"]`), on: null, name: '' })), leapEl = $('#hLeap');
   UI.applyTouch = () => {
     const on = SB.G && SB.G.isTouch();
     document.body.classList.toggle('touch', !!on);
@@ -553,6 +575,7 @@
         e.preventDefault(); SB.audio.init(); const T = SB.G.T;
         if (k === 'up' || k === 'down' || k === 'boost') { T[k] = true; b.classList.add('on'); }
         else if (k === 'grab') SB.G.grabOrThrow(); else if (k === 'smash') SB.G.smash(); else if (k === 'slam') SB.G.slam();
+        else if (k[0] === 's' && k.length === 2) SB.G.abilities.use(+k[1]);
         else if (k === 'punch') (SB.G.punch || SB.G.grabOrThrow)(); else if (k === 'dodge' && SB.G.dodge) SB.G.dodge(T.mx >= 0 ? 1 : -1);
       });
       const up = () => { if (k === 'up' || k === 'down' || k === 'boost') { SB.G.T[k] = false; b.classList.remove('on'); } };

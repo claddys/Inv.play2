@@ -154,6 +154,10 @@
   }
   G.startSandbox = () => { resetRun(); st.mode = 'sandbox'; race.state = 'off'; race.setVisible(false); hero.pos.copy(W.map.spawn); begin(); };
   G.startRace = () => {
+    if (hero.D.flight === false) { // the course hangs in the air
+      const n = hero.D.name, i = Math.max(0, A.HEROES.findIndex(h => h.flight !== false)); G.setHero(i, true);
+      SB.UI.onHero(i); SB.UI.toast(n + ' cannot fly', 'Racing as ' + A.HEROES[i].name, 'gear');
+    }
     resetRun(); st.mode = 'race';
     if (hero.held) { hero.held.state = 'fly'; hero.held = null; }
     hero.pos.copy(W.map.raceStart); raceSetup(); begin();
@@ -168,7 +172,7 @@
   G.resume = () => { if (!st.paused) return; st.paused = false; SB.UI.hidePause(); if (!G.isTouch()) G.tryLock(); };
   function keepBest() { if (st.mode === 'sandbox' && st.score > prof.best.score) prof.best.score = st.score; }
   G.quitToMenu = () => {
-    keepBest();
+    keepBest(); if (G.abilities) G.abilities.clear();
     st.mode = 'menu'; st.paused = false; race.state = 'off'; race.setVisible(false);
     if (hero.held) { hero.held.state = 'fly'; hero.held = null; }
     G.release(); au.wind(0, false); SB.saveProfile();
@@ -178,6 +182,7 @@
   G.rebuild = () => {
     W.clearDynamic(); W.generate(); A.initTraffic(); W.clearGroundDamage && W.clearGroundDamage();
     for (const o of loose) { scene.remove(o.mesh); o.mesh.geometry.dispose(); }
+    if (G.abilities) G.abilities.clear();
     loose.length = 0; hero.held = null; FX.clearDecals(); FX.fire.clear(); FX.smoke.clear();
     if (W.cellAt(hero.pos) >= 0 || hero.pos.y < 20) hero.pos.y = Math.max(hero.pos.y, 300);
   };
@@ -246,6 +251,7 @@
       else if (race.state !== 'done') G.heroUpdate(dt);
       else hero.vel.multiplyScalar(Math.exp(-3 * dt));
       G.updateHeld(dt);
+      if (G.abilities && race.state !== 'count') G.abilities.update(dt);
       raceUpdate(dt);
       if (st.comboT > 0) { st.comboT -= dt; if (st.comboT <= 0) { st.combo = 0; st.mult = 1; } }
       prof.stats.flight += dt;

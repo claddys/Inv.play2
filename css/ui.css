@@ -334,3 +334,12 @@ body:not(.touch) .hpause { display: none; }
   .race .v { font-size: 26px; } .race > div { padding: 6px 12px; }
   .footer { bottom: 14px; right: 14px; }
 }
+
+/* hero specials and Grimhorn's leap charge */
+.ab.sp { border-color: color-mix(in srgb, var(--acc) 45%, transparent); }
+.ab.sp .ic { color: var(--acc); }
+.ab.sp .t { white-space: nowrap; letter-spacing: .06em; }
+.ab.hidden, #touch .tb.hidden, .leap.hidden { display: none; }
+.leap { position: absolute; left: 50%; top: 58%; width: 180px; height: 8px; transform: translateX(-50%); border-radius: 6px; background: rgba(9, 17, 38, .7); border: 1px solid rgba(255, 255, 255, .3); overflow: hidden; }
+.leap i { display: block; height: 100%; width: 0; background: var(--acc); }
+.tips { bottom: 118px !important; }

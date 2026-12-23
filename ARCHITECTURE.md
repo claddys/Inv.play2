@@ -83,6 +83,13 @@ Created with `SB.mkProp(type, fields)`: `{type:'car'|'person'|'slab'|'chunk'|...
 - `G.st` (mode 'menu'|'sandbox'|'race', `paused`, score...), `G.live()`, `G.addPts(n, label)`, `G.comboAdd(k)`, `G.unlock(id)`, `G.onBlocks(n)`, `G.onTowerDown(b, n, pos)`, `G.shakeAt(p, a)`, `G.race`, `G.buildRace()`, `G.capture`, `G.portrait`, the frame loop `G.frame` (order: hero → held → race → `A.updateNPC` → `G.updateProps` → `W.updateGroups` → `W.processDirty` → `W.updateDebris` → particles → `A.writeInstances` → pose/camera → `W.flush` → `SB.UI.tick` → render).
 - Boot (main.js): `applySettings → W.generate → A.initTraffic → writeInstances → flush → G.buildRace → portraits → thumbnails → menu`.
 
+### Abilities: `SB.G.abilities` (abilities.js, loaded after props.js)
+- `SETS[heroId]`: up to three slots on G / V / T, each `{name, icon, cd, use() -> false if it could not start}`. Vanguard has none on purpose: he is the base kit.
+- Longer effects are `{update(dt, t) -> true when finished, end()}`; `end()` must free meshes and undo buffs. `clear()` runs on hero switch, rebuild and quit.
+- `G.cast(kind, fn, {wind, hold, free, track})` in hero.js plays a casting pose and calls `fn` on the release frame.
+- Roster flags: `flight: false` (charged leap instead of flight, no racing), `weapon: 'axe'` (axe combo and carried gear).
+- Hero look: `celMaterial` (three-step light) plus an `inkMaterial` outline that shares the skinned geometry; `inkBody` draws the muscle lines.
+
 ## Rules for everyone
 - three.js r128 only (no newer APIs; `examples/js` addons only from `https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/...` and only if the lead agrees). No other network loads: textures are drawn on canvases or built procedurally. No images, no audio files.
 - Performance: it must hold 60 fps on a mid-range laptop. Use `InstancedMesh` for anything repeated, merge static geometry, avoid per-frame allocations, and keep shadow casters reasonable.

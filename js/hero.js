@@ -175,6 +175,47 @@
   const FLYP = { kind: 'flyp', side: -1, tm: [.08, .07, .1, .2], fin: true };
   [FLYP.W, FLYP.S] = punchKeys('flyp', -1);
 
+  // weapon combo (great axe in the right hand): cleave → backhand → cleave → overhead chop
+  function axeKeys(kind) {
+    const Wb = buf(), Sb = buf();
+    if (kind === 'chop') {
+      set(Wb, J.spine, -.3); set(Wb, J.chest, -.15); both(arm, Wb, -2.9, .15, 1.1, -1.1, -.3);
+      set(Sb, J.spine, .55); set(Sb, J.chest, .2); set(Sb, J.head, -.35); both(arm, Sb, -.95, .05, .8, -.2, .1); hpos(Sb, 0, -.22, 0);
+    } else {
+      const d = kind === 'cleave' ? 1 : -1;   // 1: right to left, −1: back again
+      set(Wb, J.hips, 0, -d * .3); set(Wb, J.spine, .12); set(Wb, J.chest, 0, -d * .75); set(Wb, J.head, -.06, d * .7);
+      arm(Wb, -1, -1.3, d > 0 ? 1.25 : -.7, .4, -.5, 0); arm(Wb, 1, -.5, .4, .6, -1.5, .1);
+      set(Sb, J.hips, 0, d * .35); set(Sb, J.spine, .2); set(Sb, J.chest, 0, d * .85); set(Sb, J.head, -.08, -d * .8);
+      arm(Sb, -1, -1.4, d > 0 ? -.6 : 1.1, .3, -.12, 0); arm(Sb, 1, .3, .7, .4, -.7, .1);
+    }
+    return [Wb, Sb];
+  }
+  const AXE = [
+    { kind: 'cleave', side: -1, tm: [.12, .1, .05, .2] }, { kind: 'back', side: -1, tm: [.1, .1, .05, .2] },
+    { kind: 'cleave', side: -1, tm: [.12, .1, .05, .22] }, { kind: 'chop', side: -1, tm: [.2, .1, .12, .3], fin: true },
+  ];
+  AXE.forEach(p => { [p.W, p.S] = axeKeys(p.kind); });
+  // casting poses: [wind-up, release]
+  const CAST = {
+    thrust: [make(b => { set(b, J.spine, -.06); set(b, J.chest, 0, -.45); set(b, J.head, 0, .4); arm(b, -1, .5, .35, .6, -1.9, -.4); arm(b, 1, -1.0, .1, .4, -.7, 0); }),
+      make(b => { set(b, J.spine, .14); set(b, J.chest, 0, .4); set(b, J.head, -.05, -.35); arm(b, -1, -1.52, 0, .2, -.05, -1.1); arm(b, 1, .3, .3, .4, -1.0, .1); })],
+    over: [TWO(-2.95, -.7, -.32), TWO(-1.0, -.15, .5)],
+    raise: [make(b => { set(b, J.spine, .15); set(b, J.head, .1); both(arm, b, -.3, .2, .6, -1.6, 0); }), make(b => { set(b, J.spine, -.18); set(b, J.head, -.3); both(arm, b, -2.7, .55, .2, -.25, -.3); })],
+    spread: [make(b => { set(b, J.spine, .4); set(b, J.head, .15); both(arm, b, -1.1, -.25, 1.1, -1.9, .3); }), make(b => { set(b, J.spine, -.25); set(b, J.chest, -.2); set(b, J.head, -.3); both(arm, b, -.35, 1.35, .1, -.35, -.2); })],
+    hurl: [make(b => { set(b, J.spine, -.12); set(b, J.chest, 0, -.7); set(b, J.head, 0, .6); arm(b, -1, -2.5, .7, .2, -1.4, 0); arm(b, 1, -1.2, .2, .3, -.3, 0); }),
+      make(b => { set(b, J.spine, .35); set(b, J.chest, 0, .55); set(b, J.head, -.2, -.45); arm(b, -1, -1.35, -.15, .2, -.1, 0); arm(b, 1, .5, .35, .3, -.6, .1); })],
+    spin: [make(b => { set(b, J.spine, .15); arm(b, -1, -1.45, 1.1, .2, -.1, 0); arm(b, 1, -.4, 1.0, .3, -.5, 0); both(leg, b, -.35, .22, 0, .6, -.2); hpos(b, 0, -.18, 0); })],
+  };
+  CAST.spin[1] = CAST.spin[0];
+  function TWO(x, el, sp) { return make(b => { set(b, J.spine, sp); set(b, J.chest, sp * .4); set(b, J.head, -sp * .5); both(arm, b, x, .2, 1.0, el, 0); }); }
+  // play a casting pose; fn runs at the release frame, the pose is then held for `hold` seconds
+  function cast(kind, fn, o = {}) {
+    const H = hero, k = 1 / H.P.rate, c = CAST[kind];
+    const a = newAct('cast', [GUARD, c[0], c[1], c[1], GUARD], [(o.wind || .14) * k, .08 * k, o.hold || .16, .22], [0, 1, 2, 0], M_UP, 2);
+    a.yaw = o.free ? null : Math.atan2(camF.x, camF.z); a.track = !!o.track; a.onImpact = fn; H.act = a; H.queue = 0;
+    return a;
+  }
+
   const CARRY_B = make(b => { set(b, J.spine, -.04); set(b, J.chest, -.06); set(b, J.head, -.08); both(arm, b, -2.75, .45, 1.4, -.75, -.3); });
   const TW_B = make(b => { set(b, J.spine, -.32); set(b, J.chest, -.2); set(b, J.head, .1); both(arm, b, -3.05, .35, 1.3, -1.25, -.4); hpos(b, 0, -.05, 0); });
   const TR_B = make(b => { set(b, J.spine, .42); set(b, J.chest, .2); set(b, J.head, -.25); both(arm, b, -1.15, .25, .9, -.12, .1); hpos(b, 0, -.08, 0); });
@@ -307,11 +348,12 @@
     const flying = H.mode !== 'ground' && H.vel.length() > 40 && !H.held;
     H.combo = H.comboT > 0 && !flying ? (H.combo + 1) % 4 : 0;
     H.comboT = 1;
-    const def = flying ? FLYP : PUNCH[H.combo], k = 1 / P.rate;
+    const armed = H.D.weapon && H.armed !== false;
+    const def = armed ? AXE[H.combo] : flying ? FLYP : PUNCH[H.combo], k = 1 / P.rate;
     const tm = def.tm.map(x => x * k);
     const a = newAct('punch', [GUARD, def.W, def.S, def.S, GUARD], tm, [0, 1, 2, 0], M_UP, 2);
-    a.fin = !!def.fin; a.up = !!def.up; a.fly = flying; a.onImpact = punchImpact;
-    if (flying) { a.keys[0] = a.keys[4] = FLYP.W; _aim.copy(H.vel).normalize(); H.vel.addScaledVector(_aim, 25); }
+    a.fin = !!def.fin; a.up = !!def.up; a.fly = flying && !armed; a.axe = armed; a.onImpact = punchImpact;
+    if (flying && !armed) { a.keys[0] = a.keys[4] = FLYP.W; _aim.copy(H.vel).normalize(); H.vel.addScaledVector(_aim, 25); }
     else {
       const r = findTarget(H.mode === 'ground' ? 9 : 12);
       const reach = 1.2 * R.sc;
@@ -333,14 +375,15 @@
   function demoPunch(cont) { // menu shadow-boxing (no physics)
     const H = hero, P = H.P || { rate: 1 };
     H.combo = cont ? (H.combo + 1) % 4 : 0;
-    const def = PUNCH[H.combo], k = 1.15 / P.rate;
+    const def = (H.D.weapon ? AXE : PUNCH)[H.combo], k = 1.15 / P.rate;
     const a = newAct('punch', [GUARD, def.W, def.S, def.S, GUARD], def.tm.map(x => x * k), [0, 1, 2, 0], M_UP, 2);
     a.demo = true; H.act = a; H.queue = H.combo < 3 ? 1 : 0;
   }
   function punchImpact(a) {
     const H = hero, P = H.P, d = _aim, fin = a.fin, S = SB.settings;
     _hp.copy(H.pos).addScaledVector(d, (1.05 + (fin ? .35 : 0)) * R.sc); _hp.y += .25 * R.sc;
-    const rage = H.D.special === 'rage' ? 1 + Math.min(H.combo, 4) * .1 : 1;
+    const rage = (H.D.special === 'rage' ? 1 + Math.min(H.combo, 4) * .1 : 1) * (H.buff || 1) * (a.axe ? 1.3 : 1);
+    if (a.axe) _hp.addScaledVector(d, .9 * R.sc);
     const rad = (.85 + P.punch * .11) * (fin ? 1.45 : 1) * (P.brute ? 1.15 : 1) * rage * (a.fly ? 1.4 : 1);
     if (H.mode === 'ground' && H.supH > .5) _hp.y = Math.max(_hp.y, H.supH + rad + .05); // keep the roof under our feet
     W.setCrunchBudget(0);
@@ -428,6 +471,22 @@
     H.act = a; H.vel.x *= .2; H.vel.z *= .2;
   }
 
+  /* =================== leaping (heroes who cannot fly) =================== */
+  const leaper = () => hero.D.flight === false;
+  G.leapHeight = k => { const v = 36 + 80 * k; return v * v / 64; };
+  function leap(k, ux, uz, il) {
+    const H = hero, fw = 20 + 58 * k;
+    H.mode = 'air'; H.falling = true; H.leapK = 0; H.launchT = 0; H.launchW = .35 + .3 * k; H.airDash = false; H.act = null;
+    H.vel.set(0, 36 + 80 * k, 0);
+    if (il > .05) { H.vel.x = ux * fw; H.vel.z = uz * fw; } else { H.vel.x = camFF.x * fw * .55; H.vel.z = camFF.z * fw * .55; }
+    H.airCap = fw + 8;
+    const fy = H.pos.y + R.footY;
+    for (let i = 0; i < 4 + 10 * k; i++) FX.puff(H.pos.x + (rnd() - .5) * 4, fy + .4, H.pos.z + (rnd() - .5) * 4, .8 + k);
+    FX.ring(_v.set(H.pos.x, fy + .3, H.pos.z), UP, .5, 6 + 14 * k, .5, .8, H.accHex);
+    if (k > .6) { if (fy < 2) FX.crater(H.pos.x, H.pos.z, 2 + 2 * k); G.impulse(_v, 6 + 8 * k, 14, false); FX.shake = Math.max(FX.shake, .7 * k * SB.settings.shake); au.boom(.5 * k, H.pos); }
+    au.whoosh();
+  }
+
   /* =================== powers & controls API =================== */
   const canAct = () => live() && !st.paused && race.state !== 'count';
   G.punch = () => {
@@ -457,7 +516,11 @@
     if (H.act && H.act.kind !== 'throw') H.act = null;
     H.mode = 'air'; H.falling = false; H.hardT = 0; H.launchT = 0;
     H.dashCd = .55; H.dash = .28;
-    H.vel.copy(camF).multiplyScalar(Math.max(P.boost * .8, H.vel.length()));
+    if (leaper()) { // a pounce, not flight: one per leap, and it cannot climb
+      if (H.airDash) { H.dash = 0; H.dashCd = 0; return; }
+      H.airDash = true; H.airCap = 70; H.falling = true;
+      _v.copy(camF); _v.y = Math.min(_v.y, .25); H.vel.copy(_v.normalize()).multiplyScalar(125);
+    } else H.vel.copy(camF).multiplyScalar(Math.max(P.boost * .8, H.vel.length()));
     au.whoosh();
     FX.ring(_v.copy(H.pos).addScaledVector(camF, 2), camF, .5, 6, .35, .6, H.accHex);
     if (H.D.special === 'explode' || H.D.id === 'ember') H.emberBoom = true;
@@ -479,6 +542,7 @@
     au.whoosh();
   };
   G.boosting = false;
+  G.cast = cast; G.canAct = canAct;
   G.onThrowStart = () => { if (!canAct() || !hero.P) return false; startThrow(); return !!(hero.act && hero.act.kind === 'throw'); };
 
   /* =================== hero selection =================== */
@@ -508,7 +572,8 @@
     if (!preview) { prof.hero = i; SB.saveProfile(); }
     document.documentElement.style.setProperty('--acc', D.accent);
     const gl = A.platform && A.platform.userData.glow; if (gl) gl.material.color.copy(U.col(D.accent));
-    H.act = null; H.queue = 0; H.comboT = 0;
+    H.act = null; H.queue = 0; H.comboT = 0; H.leapK = 0; H.airDash = false; H.airCap = 0; H.buff = 1; H.spinT = 0; H.armed = true;
+    if (G.abilities) G.abilities.equip(md, D);
     if (st.mode === 'menu') { H.introT = 0; H.demoT = 2.5; }
     else if (live()) {
       FX.ring(H.pos, UP, .5, 7, .45, .85, H.accHex); FX.ring(H.pos, camF, .3, 4, .3, .6, H.accHex); au.whoosh(); H.flv += 2;
@@ -550,16 +615,17 @@
   }
   function land(vyIn) {
     const H = hero, P = H.P, imp = -vyIn, S = SB.settings;
-    H.mode = 'ground'; H.falling = false; H.vel.y = 0; H.launchW = 0;
+    H.mode = 'ground'; H.falling = false; H.vel.y = 0; H.launchW = 0; H.airDash = false; H.airCap = 0;
+    const lp = leaper(), roof = H.pos.y + R.footY > 2.5;
     H.landK = Math.max(H.landK, clamp(imp / 40, .15, 1));
     if (H.slam) {
       H.slam = false; G.shockwave(H.pos, P.slam); H.hardT = .95; H.vel.set(0, 0, 0);
     } else if (imp > 55) {
-      H.hardT = .8; H.vel.x *= .2; H.vel.z *= .2;
-      FX.crater(H.pos.x, H.pos.z, 2 + imp * .02); for (let i = 0; i < 10; i++) FX.puff(H.pos.x + (rnd() - .5) * 4, H.pos.y + R.footY + .5, H.pos.z + (rnd() - .5) * 4, 1);
+      H.hardT = lp ? .32 : .8; H.vel.x *= .2; H.vel.z *= .2;
+      if (roof) FX.ring(_v.set(H.pos.x, H.pos.y + R.footY + .2, H.pos.z), UP, 1, 9, .5, .7); else FX.crater(H.pos.x, H.pos.z, 2 + imp * .02); for (let i = 0; i < 10; i++) FX.puff(H.pos.x + (rnd() - .5) * 4, H.pos.y + R.footY + .5, H.pos.z + (rnd() - .5) * 4, 1);
       G.impulse(_v.set(H.pos.x, H.pos.y + R.footY, H.pos.z), 10, 12 + imp * .1, false);
       au.boom(.5, H.pos); FX.shake = Math.max(FX.shake, .6 * S.shake);
-      if (imp > 95) G.shockwave(H.pos, P.slam * .5);
+      if (imp > 95 && !(lp && roof)) G.shockwave(H.pos, P.slam * .5);
     } else if (imp > 10) {
       for (let i = 0; i < 4; i++) FX.puff(H.pos.x + (rnd() - .5) * 2, H.pos.y + R.footY + .3, H.pos.z + (rnd() - .5) * 2, .6);
       au.crunch(.15, H.pos);
@@ -577,9 +643,10 @@
     if (H.slam) { vel.x *= Math.exp(-6 * dt); vel.z *= Math.exp(-6 * dt); vel.y = Math.min(vel.y - 700 * dt, -140); return; }
     if (H.act && H.act.lunge && !H.act.fired) return;
     if (H.falling) {
-      vel.y -= 32 * dt;
-      vel.x += ux * 22 * dt; vel.z += uz * 22 * dt;
-      const hs = Math.hypot(vel.x, vel.z); if (hs > P.run) { vel.x *= P.run / hs; vel.z *= P.run / hs; }
+      const lp = leaper(), ctl = lp ? 48 : 22, cap = Math.max(P.run, lp ? H.airCap || 0 : 0);
+      vel.y -= (lp && vel.y < 0 ? 46 : 32) * dt;
+      vel.x += ux * ctl * dt; vel.z += uz * ctl * dt;
+      const hs = Math.hypot(vel.x, vel.z); if (hs > cap) { const k = lerp(1, cap / hs, lp ? ex(5, dt) : 1); vel.x *= k; vel.z *= k; }
       return;
     }
     let s = vel.length();
@@ -627,6 +694,11 @@
 
   function groundUpdate(dt, ux, uz, il, boost, up) {
     const H = hero, P = H.P, vel = H.vel;
+    if (leaper()) { // hold to charge, release to leap
+      if (up && H.hardT < .35 && (!H.act || H.act.kind !== 'stomp') && !H.held) { H.leapK = Math.min(1, (H.leapK || 0) + dt / .75); H.landK = Math.max(H.landK, .35 + .6 * H.leapK); il *= .25; }
+      else if (H.leapK > 0) { leap(H.leapK, ux, uz, il); return; }
+      up = false;
+    }
     if (H.launchT > 0) {
       H.launchT -= dt; H.landK = Math.max(H.landK, .75);
       if (H.launchT <= 0) {
@@ -661,7 +733,7 @@
     const mx = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + T.mx, mz = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + T.mz;
     const my = (K.Space ? 1 : 0) - (K.KeyC ? 1 : 0) + (T.up ? 1 : 0) - (T.down ? 1 : 0);
     const boost = !!(K.ShiftLeft || K.ShiftRight || T.boost);
-    G.boosting = boost && H.mode !== 'ground';
+    G.boosting = boost && H.mode !== 'ground' && H.D.flight !== false;
     H.dashCd -= dt; H.grabCd -= dt; H.dodgeCd -= dt;
     if (H.dash > 0) H.dash -= dt;
     if (H.comboT > 0 && !H.act) H.comboT -= dt;
@@ -672,7 +744,10 @@
     tickAct(dt, true);
     if (H.held && H.grabbed !== H.held && !H.act) startGrab();
     if (!H.held) H.grabbed = null;
-    if (H.falling && (my > 0 || boost)) H.falling = false;
+    const lpr = leaper();
+    if (!lpr && H.falling && (my > 0 || boost)) H.falling = false;
+    if (lpr && H.mode !== 'ground') { H.falling = !H.slam && H.dash <= 0; H.boostK = 0; }
+    if (H.spinT > 0) H.spinT -= dt;
 
     if (H.mode === 'ground') {
       let ux = camFF.x * mz + camR.x * mx, uz = camFF.z * mz + camR.z * mx;
@@ -687,7 +762,7 @@
     // ---- integrate with collisions
     const vel = H.vel, sp = vel.length(), ground = H.mode === 'ground';
     const steps = Math.min(14, 1 + Math.floor(sp * dt / 1.5)), h = dt / steps;
-    const smash = !ground && (sp > 26 || H.dash > 0 || H.slam);
+    const smash = !ground && ((sp > 26 && !lpr) || H.dash > 0 || H.slam);
     const Rr = P.radius * (H.dash > 0 ? 1.6 : 1) * (sp > P.boost * .6 ? 1.25 : 1);
     W.setCrunchBudget(2);
     for (let s = 0; s < steps; s++) {
@@ -727,6 +802,7 @@
         if (H.slam && !supWater) { land(vel.y); break; }
         if (H.slam) { H.slam = false; G.shockwave(H.pos, P.slam * .7); vel.set(0, 12, 0); }
         else vel.y = Math.max(0, vel.y);
+        if (lpr && supWater && my > 0) { vel.y = 58; vel.x = camFF.x * 45; vel.z = camFF.z * 45; H.airCap = 50; H.airDash = false; H.launchW = .4; if (W.splash) W.splash(H.pos.x, H.pos.z, 2); }
       }
     }
 
@@ -739,7 +815,7 @@
       else if (feet <= sup) { H.pos.y = sup - R.footY; vel.y = 0; }
     } else if (!H.slam && H.dash <= 0 && H.launchW <= 0) {
       const sup = supportAt(H.pos.x, H.pos.z, H.pos.y + R.footY), feet = H.pos.y + R.footY;
-      if (!supWater && feet - sup < .35 && vel.y <= .5 && my <= 0 && Math.hypot(vel.x, vel.z) < 38) {
+      if (!supWater && feet - sup < .35 && vel.y <= .5 && (lpr || (my <= 0 && Math.hypot(vel.x, vel.z) < 38))) {
         const vy = Math.min(vel.y, H.lastVel.y); H.pos.y = sup - R.footY; land(vy);
       }
     }
@@ -957,6 +1033,8 @@
       if (air) { _qc.setFromAxisAngle(fo > .5 ? _y.set(0, 1, 0) : _y.set(0, 0, 1), H.dodgeDir * TAU * e); r.quaternion.multiply(_qc); }
       else { _qc.setFromAxisAngle(_y.set(0, 0, 1), H.dodgeDir * Math.sin(k * PI) * .35); r.quaternion.multiply(_qc); }
     }
+    if (H.spinT > 0) { _qc.setFromAxisAngle(_y.set(0, 1, 0), t * 19); r.quaternion.multiply(_qc); }
+    if (H.act && H.act.track) H.act.yaw = Math.atan2(camF.x, camF.z);
     r.position.copy(H.pos);
     if (air) r.position.y += Math.sin(time * 2.2) * .12 * R.sc * (1 - Wt.f) * (1 - Wt.fall) * (1 - Wt.slam);
     // relative wind for cloth
@@ -1109,8 +1187,9 @@
     if (e.code === 'KeyE') G.interact();
     else if (e.code === 'KeyQ') G.smash();
     else if (e.code === 'KeyF') G.slam();
+    else if (G.abilities && G.abilities.key(e.code)) { /* handled */ }
     else if (e.code === 'KeyR' && st.mode === 'sandbox') G.rebuild();
-    else if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (i < A.HEROES.length && i !== hero.idx) G.setHero(i); }
+    else if (/^Digit[1-9]$/.test(e.code)) { const i = +e.code.slice(5) - 1; if (i < A.HEROES.length && i !== hero.idx) { if (st.mode === 'race' && A.HEROES[i].flight === false) SB.UI.toast(A.HEROES[i].name + ' cannot fly', 'Racing needs a flyer', 'gear'); else G.setHero(i); } }
   });
   addEventListener('keyup', e => { K[e.code] = false; });
   addEventListener('blur', () => { for (const k in K) K[k] = false; });
@@ -1146,7 +1225,7 @@
   G.CONTROLS = [
     ['Fly / run', ['W', 'A', 'S', 'D']], ['Look / steer', ['Mouse']], ['Rise · take off / descend · land', ['Space', 'C']],
     ['Boost (air) / sprint (ground)', ['Shift']], ['Punch combo (throws if holding)', ['LMB']], ['Grab / throw', ['E']],
-    ['Smash dash', ['Q', 'RMB']], ['Ground slam (air) / stomp (ground)', ['F']], ['Dodge roll', ['A A', 'D D']], ['Walk', ['X']],
+    ['Smash dash', ['Q', 'RMB']], ['Ground slam (air) / stomp (ground)', ['F']], ['Dodge roll', ['A A', 'D D']], ['Hero specials (differ per hero)', ['G', 'V', 'T']], ['Grimhorn: charge a leap (hold, release)', ['Space']], ['Walk', ['X']],
     ['Switch hero', ['1–' + A.HEROES.length]], ['Rebuild city', ['R']], ['Pause', ['Esc']],
   ];
 
