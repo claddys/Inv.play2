@@ -570,10 +570,10 @@
       ship.root.visible = false; root.add(ship.root, s.beam, s.beamC); s.beam.visible = s.beamC.visible = false;
       // damage to the core, and to the hull (a share of it reaches the core)
       s.target = { damage(d, p) {
-        if (s.state !== 'landed') return; const guarded = carriers(s) > 0; if (guarded) { d *= T.guardShare; FX.ring(p, _d.copy(hero.pos).sub(p).normalize(), .5, 5, .3, .9, 0xc77bff); au.shield(.25, p); hint('Shield carriers protect this core. Take them out first'); }
+        if (s.state !== 'landed' || s.t < 4) return; const guarded = carriers(s) > 0; if (guarded) { d *= T.guardShare; FX.ring(p, _d.copy(hero.pos).sub(p).normalize(), .5, 5, .3, .9, 0xc77bff); au.shield(.25, p); hint('Shield carriers protect this core. Take them out first'); }
         s.hp -= d; s.coreFlash = 1; hitFx(p, d); showHit(s.hp <= 0); core.setDamage && core.setDamage(1 - clamp(s.hp / s.max, 0, 1)); au.crunch(.5, p); if (!guarded && d > 40) combo(2); if (s.hp <= 0) killSite(s);
       } };
-      s.hull = { damage(d, p) { if (s.state !== 'landed') return; s.flash = 1; hitFx(p, d); hint('Armoured hull. The rocket core is the weak point'); const k = carriers(s) ? T.guardShare : 1; s.hp -= d * T.hullShare * k; showHit(false); if (s.hp <= 0) killSite(s); } };
+      s.hull = { damage(d, p) { if (s.state !== 'landed' || s.t < 4) return; s.flash = 1; hitFx(p, d); hint('Armoured hull. The rocket core is the weak point'); const k = carriers(s) ? T.guardShare : 1; s.hp -= d * T.hullShare * k; showHit(false); if (s.hp <= 0) killSite(s); } };
       return s;
     });
   }
@@ -586,12 +586,12 @@
     if (k > .75) for (let i = 0; i < 3; i++) { const a = rnd() * TAU, q = 8 + rnd() * 14; FX.smoke.emit(s.pos.x + Math.cos(a) * q, 1, s.pos.z + Math.sin(a) * q, Math.cos(a) * 22, 2, Math.sin(a) * 22, .66, .62, .62, 6, 1.6, 6, 1.4, .8, .6); }
   }
   function touchdown(s) {
-    s.state = 'landed'; placeLander(s, 1); const p = s.pos, S = s.ship;
+    s.state = 'landed'; s.t = 0; placeLander(s, 1); const p = s.pos, S = s.ship;
     // crush whatever is left under the hull: building cells, street furniture, parked cars
     G.muted = true;
     for (let y = 2; y < S.footY + S.size.y * .6; y += 4) for (let a = 0; a < 7; a++) { const r = a ? 15 : 0; W.destroySphere(_a.set(p.x + Math.cos(a) * r, y, p.z + Math.sin(a) * r), 7, null, 30); }
     W.hitFurniture(_a.set(p.x, 1, p.z), 30);
-    for (const c of A.cars) if (c.state !== 'held' && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 27) { _a.copy(c.pos).sub(p).setY(0).normalize(); G.launch(c, _a.x * (22 + rnd() * 14), 9 + rnd() * 8, _a.z * (22 + rnd() * 14)); if (rnd() < .3) G.explodeCar(c, .2 + rnd()); }
+    for (const c of A.cars) if (c.state !== 'held' && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 27) { _a.copy(c.pos).sub(p).setY(0).normalize(); G.launch(c, _a.x * (22 + rnd() * 14), 9 + rnd() * 8, _a.z * (22 + rnd() * 14)); if (rnd() < .12) G.explodeCar(c, .2 + rnd()); }
     for (const q of A.people) if (q.state !== 'held' && Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 28) { _a.copy(q.pos).sub(p).setY(0).normalize(); G.launch(q, _a.x * 20, 8, _a.z * 20); }
     G.muted = false;
     A.alarm(p, 130, 'boom'); G.shakeAt(p, 1.2); au.boom(1, p); au.rumble(.8, p); FX.ring(_a.set(p.x, 1.2, p.z), UP, 6, 60, .9, .9, 0xd9a0ff);
