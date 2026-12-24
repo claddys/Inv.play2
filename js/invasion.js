@@ -25,7 +25,7 @@
     coreHp: 3000, coreStep: 350,     // the core of each remaining ship grows a little tougher as others fall
     hullShare: .3,                   // damage to a hull that reaches its core
     guardShare: .22,                 // damage a core takes while shield carriers protect it
-    battleshipHp: 2600, fighterHp: 150, motherHp: 11000,
+    battleshipHp: 2600, fighterHp: 150, motherHp: 10000,
     // warriors: hp, armor, range (m), cooldown (s), shots per burst, projectile, run speed
     kinds: {
       rifle: { hp: 50, armor: 5, range: 38, cd: 2.2, shots: 3, gap: .16, aim: .5, shot: 'bolt', run: 8, pts: 100 },
@@ -235,7 +235,7 @@
         if (hit || D.splash) {
           if (D.splash) {
             const d = p.pos.distanceTo(hero.pos); if (d > D.r + 1.05 * hr && d < D.splash + hr && !I.ko) hurt(D.dmg * p.dmg * .6 * (1 - d / (D.splash + hr) * .6), p.pos, 'hit');
-            blast(p.pos, .35 + D.splash * .05, rnd() < .5 ? D.cells : 0, D.splash);
+            blast(p.pos, .14 + D.splash * .03, rnd() < .5 ? D.cells : 0, D.splash);
           } else { spark(p.pos, 5, 14, .5); if (rnd() < .4) FX.puff(p.pos.x, p.pos.y, p.pos.z, .4); if (p.pos.y < 3) W.hitFurniture(p.pos, .8, _a.x * 8, _a.z * 8); }
         }
         L[i] = L[L.length - 1]; L.pop(); S.free.push(p);
@@ -973,7 +973,7 @@
       if (I.state === 'arrival') { o = NAME() + ' ships inbound'; b = 'Brace for landing'; }
       else if (I.state === 'ships') {
         o = n ? 'Destroy the rocket cores' : 'The shield is failing'; b = n ? `${n} ${n > 1 ? 'ships' : 'ship'} left` : '';
-        if (near && near.state === 'landed') { const c = I.nearD < 130 ? carriers(near) : 0; b += c ? ` \u00b7 ${c} shield ${c > 1 ? 'carriers guard' : 'carrier guards'} the core` : ` \u00b7 nearest: ${near.name} ${Math.round(I.nearD)} m`; }
+        if (near && near.state === 'landed') { const c = I.nearD < 130 ? carriers(near) : 0; b += c ? ` \u00b7 ${c} shield ${c > 1 ? 'carriers' : 'carrier'} here` : ` \u00b7 nearest: ${near.name} ${Math.round(I.nearD)} m`; }
       } else if (I.state === 'mothership') { o = 'Destroy the mothership'; b = 'Hit the rocket core under its hull'; }
       else if (I.state === 'mopup') { o = 'Clear the last invaders'; b = M && M.state === 'gone' ? `${I.left || 0} left \u00b7 ${Math.max(0, Math.ceil(mopT))} s` : 'The mothership is falling'; }
       else if (I.state === 'won') { o = 'City defended'; b = ''; } else if (I.state === 'lost') { o = 'Invasion lost'; b = ''; }
@@ -986,7 +986,7 @@
       let k = 0; const hide = I.cine || over;
       const add = (p, y, icon, cls, frac, always) => {
         if (k >= marks.length) return; const m = marks[k++], d = hero.pos.distanceTo(p); _a.set(p.x, y, p.z).project(camera);
-        const behind = _a.z > 1; let x = _a.x, v = _a.y; if (behind) { x = -x; v = -v; } const t = G.isTouch(), lx = innerWidth < 500 ? .84 : .9, hi = t ? .5 : .6; let lo = t ? (Math.abs(x) > .35 ? this.low : Math.min(this.low, -.25)) : -.66; const on = !behind && Math.abs(x) < lx && v < hi && v > lo;
+        const behind = _a.z > 1; let x = _a.x, v = _a.y; if (behind) { x = -x; v = -v; } const t = G.isTouch(), lx = innerWidth < 500 ? .84 : .9, hi = innerHeight < 560 ? .28 : t ? .44 : .6; let lo = t ? (Math.abs(x) > .35 ? this.low : Math.min(this.low, -.25)) : -.66; const on = !behind && Math.abs(x) < lx && v < hi && v > lo;
         if (!on) { if (!always) { k--; return; } const s = Math.max(Math.abs(x) / lx, v > 0 ? v / hi : v / lo, 1e-3); x /= s; v /= s; const c = innerWidth < 900 ? .3 : .38; if (t && Math.abs(x) > .35) v = Math.max(v, this.low); if (Math.abs(x) > .55 && v > Math.max(c, this.low)) v = Math.max(c, t ? this.low : c); } // stay clear of the health column and the minimap
         put(m.d, 'cls', 'iv-m ' + cls + (on ? '' : ' edge')); put(m.d, 'transform', `translate(${((x + 1) / 2 * innerWidth).toFixed(0)}px,${((1 - v) / 2 * innerHeight).toFixed(0)}px)`); put(m.ar, 'transform', on ? 'rotate(180deg)' : `rotate(${(Math.atan2(x, v) * 180 / PI).toFixed(0)}deg)`);
         put(m.ic, 'html', icon); put(m.tx, 'text', d < 10 ? '' : Math.round(d) + ' m'); put(m.bar, 'display', frac == null ? 'none' : ''); if (frac != null) put(m.fill, 'width', (clamp(frac, 0, 1) * 100).toFixed(0) + '%');

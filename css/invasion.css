@@ -92,8 +92,8 @@ body.inv-on .pops { top: 45%; } body.inv-on .pop { font-size: clamp(18px, 2vw, 2
   .iv-res { gap: 6px; } .iv-res .time { font-size: 44px; } .iv-grade { font-size: 50px; }
 }
 @media (orientation: landscape) and (max-height: 560px) {
-  .iv-say .a { font-size: clamp(26px, 9vh, 44px); } .iv-say.title .a { font-size: clamp(46px, 20vh, 90px); } .iv-obj .o { font-size: 16px; } .iv-obj .s { font-size: 11.5px; } .iv-pips { margin-top: -1px; }
-  .dlg.iv-res { width: min(620px, 94vw); display: grid; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 18px; } .iv-res .iv-tab { grid-column: 1 / 3; grid-template-columns: repeat(4, 1fr); gap: 0 16px; } .iv-res .iv-tab div { font-size: 12px; padding: 4px 0; } .iv-res .h { grid-column: 1; } .iv-grade { grid-column: 2; grid-row: 1; }
+  .iv-say .a { font-size: clamp(26px, 9vh, 44px); } .iv-say.title .a { font-size: clamp(46px, 20vh, 90px); } .iv-obj .o { font-size: 16px; } .iv-obj .s { font-size: 11.5px; white-space: nowrap; } .iv-pips { margin-top: -1px; }
+  .dlg.iv-res { width: min(620px, 94vw); display: grid; grid-template-columns: 1fr 1fr; align-items: center; column-gap: 18px; } .iv-res .iv-tab { grid-column: 1 / 3; grid-template-columns: repeat(4, 1fr); gap: 0 16px; } .iv-res .iv-tab div { font-size: 12px; padding: 4px 0; } .dlg.iv-res > .h { grid-column: 1; grid-row: 1; } .iv-grade { grid-column: 2; grid-row: 1; } body.inv-on:not(.inv-cine):not(.inv-done) #toasts { top: calc(112px + env(safe-area-inset-top, 0px)); }
   .touch .iv-hint { max-width: 100%; } .iv-ko { background: rgba(20, 4, 14, .35); }
 }
 @media (orientation: portrait) { /* the objective goes under the badge, the minimap and the speed */
