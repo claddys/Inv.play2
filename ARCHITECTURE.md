@@ -117,7 +117,9 @@ The enemy faction's name lives only in `SB.FACTION` (army.js). UI text reads it 
 
 **Foes and damage**: `G.foes[]` holds `{type: 'foe', pos, vel, r, hy, mass, state, onHit(vx, vy, vz), ...}`. Punches, dash contact, `G.impulse`, shockwaves and every ability already loop over it and call `G.launch(o, vx, vy, vz)`, which calls `o.onHit`; damage follows from the size of that impulse. Ships register several entries (one per hit sphere) that forward to one owner.
 
-**invasion.js**: `G.invasion = {state, update(dt), start(), stop(), hp, maxHp, hurt(n, from, kind), ...}`, `G.startInvasion()`, `st.mode === 'invasion'`. Its HUD markup and `css/invasion.css` are its own.
+**invasion.js**: `G.invasion = {state, update(dt), start(), stop(), hp, maxHp, hurt(n, from, kind), ...}`, `G.startInvasion()`, `st.mode === 'invasion'`. Its HUD markup and `css/invasion.css` are its own. Also `camera`, `overlay`, `drawMap`, `onTower`, `skip` (hooks for other files) and `debug` (tests only). Tuning numbers are at the top of the file. Contact hits are recognised by the exact vector hero.js passes to `G.launch` (`vel.x * .8 + dx`): change both together.
+
+**Shared poses**: `SB.A.anim` (created in foe-anim.js, used by hero.js, so foe-anim.js loads first).
 
 ## Rules for everyone
 - three.js r128 only (no newer APIs; `examples/js` addons only from `https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/...` and only if the lead agrees). No other network loads: textures are drawn on canvases or built procedurally. No images, no audio files.

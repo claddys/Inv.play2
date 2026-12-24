@@ -138,6 +138,10 @@
   // the hero controller publishes the live control list (it knows the roster size and its own moves)
   const keys = () => (SB.G && SB.G.CONTROLS) || KEYS;
   const UPDATES = [
+    { v: '4.0', tag: (SB.FACTION ? SB.FACTION.name : 'Flaxan') + ' Invasion', date: 'Dec 2026', items: ['New mode, ' + (SB.FACTION ? SB.FACTION.name : 'Flaxan') + ' Invasion: destroy five landed ships, break the shield and bring down the mothership',
+      'Special abilities: every hero except Vanguard has three of their own, and Grimhorn leaps over towers instead of flying',
+      'Play on your phone: new touch controls and menus that fit any screen',
+      'New animations for fighting, flying, landing, lifting, getting hit and getting back up', 'Heroes redrawn in an inked comic style'] },
     { v: '3.0', tag: 'Living city', date: 'Dec 2026', items: ['Six heroes with new detailed models: Vanguard, Warden, Prism, Torrak, Malgrim and Grimhorn, each with five stats and their own finisher',
       'A city 1.6 km across: downtown towers, a central park with a pond, a waterfront with a pier and beach, a port, parking lots, a stadium and an elevated metro',
       'Real destruction: towers lean and topple into their neighbours, holes stay in the ground where you tear it up, slams leave craters, and debris piles up',
@@ -164,7 +168,7 @@
   function shell(name, body) {
     const top = inGame ? `<div class="topbar">${LOGO}<div style="margin-left:auto"></div></div>` :
       `<div class="topbar">${LOGO}<nav class="tabs">${C.tabs(NAV, name, 'data-nav', 'tab')}</nav>${pcard()}</div>`;
-    const foot = name === 'home' && !inGame ? `<div class="footer">${I('star')} <span>v3.0</span></div>` : `<div class="footer back"><button data-back><kbd>Esc</kbd>${I('back', 'i tc')} Back</button></div>`;
+    const foot = name === 'home' && !inGame ? `<div class="footer">${I('star')} <span>v4.0</span></div>` : `<div class="footer back"><button data-back><kbd>Esc</kbd>${I('back', 'i tc')} Back</button></div>`;
     return top + `<div id="screen">${body}</div>` + foot;
   }
 
@@ -425,12 +429,16 @@
   });
 
   /* ---------- toasts ---------- */
+  // small screens show one toast at a time, the rest wait their turn
+  const toastQ = [];
+  const oneToast = () => document.body.classList.contains('touch') || innerWidth < 1000 || innerHeight < 560;
   UI.toast = (a, b, ic = 'trophy') => {
+    if (toasts.children.length && oneToast()) { if (toastQ.length < 8) toastQ.push([a, b, ic]); return; }
     const t = document.createElement('div');
     t.className = 'toast'; t.innerHTML = `<div class="ic">${I(ic)}</div><div><div class="a">${esc(a)}</div><div class="b">${esc(b)}</div></div>`;
     toasts.appendChild(t);
     if (a.startsWith('Achievement')) SB.audio.ring();
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, 3200);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => { t.remove(); if (toastQ.length) UI.toast(...toastQ.shift()); }, 300); }, toastQ.length ? 1900 : 3200);
   };
 
   /* =================== HUD =================== */

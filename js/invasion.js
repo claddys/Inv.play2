@@ -21,6 +21,7 @@
     // damage the player deals: the impulse of a hit (m/s) becomes damage. The budget stops effects that touch a target every frame.
     vsWarrior: 1.15,                 // warriors: impulse to damage, before armor
     minHit: 9, window: .06, contactEvery: .45, contactMax: 130, budget: 320, budgetRate: 340,
+    leaperVsShips: 1.5,              // heroes who cannot fly only reach ships in short passes, so those hits count for more
     // ships
     coreHp: 3000, coreStep: 350,     // the core of each remaining ship grows a little tougher as others fall
     hullShare: .3,                   // damage to a hull that reaches its core
@@ -175,7 +176,7 @@
   function volumes(list, node, owner, scale = 1) {
     return list.map(h => addFoe({
       big: true, owner, node, loc: new V3(h.x, h.y, h.z), pos: new V3(), vel: new V3(), r: h.r * scale, hy: h.r, mass: 4, state: 'ship', solid: true,
-      onHit(vx, vy, vz) { const p = hitSpot(this, _p), d = strike(owner, this, vx, vy, vz); if (d > 0) owner.damage(d, p, this); },
+      onHit(vx, vy, vz) { const p = hitSpot(this, _p), d = strike(owner, this, vx, vy, vz) * (hero.D.flight === false ? T.leaperVsShips : 1); if (d > 0) owner.damage(d, p, this); },
     }));
   }
   function syncVol(v) { v.pos.copy(v.loc).applyMatrix4(v.node.matrixWorld); v.vel.set(0, 0, 0); }
