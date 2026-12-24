@@ -1,0 +1,7 @@
+{
+    "name": "Skybreaker.Editor",
+    "rootNamespace": "Skybreaker",
+    "references": [ "Skybreaker.Game", "Skybreaker.Core" ],
+    "includePlatforms": [ "Editor" ],
+    "autoReferenced": true
+}

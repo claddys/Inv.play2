@@ -1,0 +1,7 @@
+{
+    "name": "Skybreaker.Core",
+    "rootNamespace": "Skybreaker",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

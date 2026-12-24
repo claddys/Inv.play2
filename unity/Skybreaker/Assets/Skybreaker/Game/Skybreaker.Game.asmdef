@@ -1,0 +1,6 @@
+{
+    "name": "Skybreaker.Game",
+    "rootNamespace": "Skybreaker",
+    "references": [ "Skybreaker.Core" ],
+    "autoReferenced": true
+}
