@@ -27,7 +27,7 @@
   function launch(p, vx, vy, vz) {
     if (p.state === 'held') return;
     if (p.type === 'foe') { p.onHit(vx, vy, vz); return; }   // enemies turn the impulse into damage
-    if (p.type === 'person' && p.state !== 'fly' && p.state !== 'down' && live()) { st.session.people++; prof.stats.people++; G.addPts(10); }
+    if (p.type === 'person' && p.state !== 'fly' && p.state !== 'down' && live() && !G.muted) { st.session.people++; prof.stats.people++; G.addPts(10); }
     p.state = 'fly'; p.vel.set(vx, vy, vz); p.t = 0; p.thrown = false; p.wet = false;
     const s = 8 / Math.sqrt(Math.max(.3, p.mass || 1));
     p.av.set((rnd() - .5) * s, (rnd() - .5) * s, (rnd() - .5) * s);
@@ -42,7 +42,7 @@
     if (c.burnt) return;
     if (delay) { if (c.boomT <= 0) c.boomT = delay; return; }
     c.burnt = true; c.fireT = 8 + rnd() * 6; A.burnCar(c);
-    if (live()) { st.session.cars++; prof.stats.cars++; G.addPts(50); G.comboAdd(8); if (prof.stats.cars >= 25) G.unlock('cars25'); }
+    if (live() && !G.muted) { st.session.cars++; prof.stats.cars++; G.addPts(50); G.comboAdd(8); if (prof.stats.cars >= 25) G.unlock('cars25'); }
     const bus = c.type === 'car' && c.T && c.T.name === 'bus';
     FX.boom(c.pos, bus ? 1.8 : 1.1); au.boom(.8, c.pos); G.shakeAt(c.pos, .5);
     W.destroySphere(c.pos, 3, null, 0);
@@ -64,10 +64,31 @@
       launch(o, o.vel.x * .3 + dx / d * f, Math.abs(o.vel.y) * .3 + f * .7 + 4, o.vel.z * .3 + dz / d * f);
       if (chain && o.type === 'car' && d < R * .55) explodeCar(o, .15 + rnd() * .35);
     };
-    A.cars.forEach(hit); A.people.forEach(hit); loose.forEach(hit); G.foes.forEach(hit);
+    A.cars.forEach(hit); A.people.forEach(hit); loose.forEach(hit);
+    // enemies: measured from the surface of their hit volume (ships are far bigger than the blast)
+    if (!G.muted) for (const o of G.foes) {
+      if (o === skip || o.state === 'held') continue;
+      const dx = o.pos.x - p.x, dy = o.pos.y - p.y, dz = o.pos.z - p.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, gap = Math.max(0, d - o.r);
+      if (gap > R) continue;
+      const f = (1 - gap / R) * power / (o.big ? 1.2 : Math.sqrt(o.mass));
+      G.hitPoint.set(p.x, p.y, p.z); launch(o, dx / d * f, Math.max(0, dy / d * f) + f * .5 + 2, dz / d * f);
+    }
     W.pushDebris(p, R, power);
     if (p.y < 12) W.hitFurniture(p, R * .7);
   };
+  // enemy volumes: nearest big one (ship, shield) along a ray → distance or −1, and the one a sphere touches
+  G.hitPoint = new V3();
+  G.foeRay = (o, d, max) => {
+    let best = -1;
+    for (const q of G.foes) {
+      if (!q.big || q.state === 'held') continue;
+      const x = q.pos.x - o.x, y = q.pos.y - o.y, z = q.pos.z - o.z, b = x * d.x + y * d.y + z * d.z, h = b * b - (x * x + y * y + z * z) + q.r * q.r;
+      if (h < 0 || b < 0) continue;
+      const t = Math.max(0, b - Math.sqrt(h)); if (t < max && (best < 0 || t < best)) best = t;
+    }
+    return best;
+  };
+  G.foeAt = (p, R) => { for (const q of G.foes) if (q.state !== 'held' && q.pos.distanceToSquared(p) < (q.r + R) * (q.r + R)) return q; return null; };
   function shockwave(p, R) {
     const fl = gh(p.x, p.z), pos = new V3(p.x, fl + .5, p.z), wet = isWater(p.x, p.z);
     FX.ring(_v.set(p.x, (wet ? waterY() : Math.max(0, fl)) + .8, p.z), UP, 2, R * 1.4, 1.1, .9);
@@ -237,6 +258,7 @@
     _o.copy(camera.position).addScaledVector(_dir, skip);
     let t = W.raycast ? W.raycast(_o, _dir, 1600) : -1;
     if (_dir.y < -1e-4) { const tg = (0 - _o.y) / _dir.y; if (tg > 0 && (t < 0 || tg < t)) t = tg; }
+    const tf = G.foes.length ? G.foeRay(_o, _dir, 1200) : -1; if (tf >= 0 && (t < 0 || tf < t)) t = tf + 1;
     if (t < 0) t = 1200;
     return out.copy(_o).addScaledVector(_dir, t);
   }
@@ -392,6 +414,7 @@
     const w = p.av.length();
     if (w > .01) { _q.setFromAxisAngle(_v.copy(p.av).multiplyScalar(1 / w), w * dt); p.q.premultiply(_q); }
     if (sp > 6) collideProps(p, sp);
+    if (sp > 14 && G.foes.length) hitFoes(p, sp, dt);
     if (sp > 18 && p.pos.y - Math.max(0, gh(p.pos.x, p.pos.z)) < 9) W.hitFurniture(p.pos, p.r + 1, p.vel.x, p.vel.z);
     if (onFloor) p.av.multiplyScalar(Math.exp(-3 * dt));
     if (onFloor && sp < 3 && p.t > .3) settle(p, dt);
@@ -437,6 +460,30 @@
       if (vrel > 12) au.crunch(Math.min(.8, vrel / 60), o.pos);
     };
     A.cars.forEach(hitO); if (p.type !== 'person') A.people.forEach(hitO); loose.forEach(hitO);
+  }
+  // flying cars, chunks and slabs hit enemies: swept test over the distance covered this frame
+  function hitFoes(p, sp, dt) {
+    const mp = p.mass || 1, L = sp * dt, ux = p.vel.x / sp, uy = p.vel.y / sp, uz = p.vel.z / sp;
+    for (const q of G.foes) {
+      if (q.state === 'held') continue;
+      const own = q.owner || q; if (p.foeHit === own && st.time < p.foeT) continue;
+      const x = q.pos.x - p.pos.x, y = q.pos.y - p.pos.y, z = q.pos.z - p.pos.z, s = clamp(x * ux + y * uy + z * uz, -L, 0);
+      const cx = x - ux * s, cy = y - uy * s, cz = z - uz * s, rr = q.r + p.r * .8, d2 = cx * cx + cy * cy + cz * cz;
+      if (d2 > rr * rr) continue;
+      p.foeHit = own; p.foeT = st.time + .5;
+      const d = Math.sqrt(d2) || 1, v = q.big ? sp * (1 + .25 * Math.sqrt(mp)) : 1.35 * sp * mp / (mp + (q.mass || 1));
+      G.hitPoint.set(p.pos.x + ux * s + cx * p.r / d, p.pos.y + uy * s + cy * p.r / d, p.pos.z + uz * s + cz * p.r / d);
+      launch(q, ux * v, uy * v + 4, uz * v);
+      au.crunch(Math.min(1, .3 + v / 120), p.pos);
+      if (!q.big) { p.vel.multiplyScalar(mp / (mp + q.mass)); return; }
+      // a hull or a shield stops it: back to the surface, bounce, vehicles blow up
+      const back = Math.max(-L, s - Math.sqrt(Math.max(0, rr * rr - d2)));
+      p.pos.x += ux * back; p.pos.y += uy * back; p.pos.z += uz * back;
+      _n.copy(p.pos).sub(q.pos).normalize(); p.vel.reflect(_n).multiplyScalar(.22);
+      for (let k = 0; k < 5; k++) FX.puff(p.pos.x, p.pos.y, p.pos.z, .9);
+      if (p.type === 'car') explodeCar(p);
+      return;
+    }
   }
   // ease onto a flat face (upright or upside down) instead of snapping, then rest
   function settle(p, dt) {

@@ -22,6 +22,7 @@
       const sv = (W.map.views && W.map.views.sandbox) || [new V3(150, 150, 330), new V3(-10, 40, 40)];
     UI.thumbs.sandbox = G.capture(sv[0], sv[1], 55, 720, 380, true);
       UI.thumbs.race = G.raceShot();
+      try { G.invasionWarm(); UI.thumbs.invasion = G.invasionShot(); } catch (e) { console.warn('invasion thumbnail', e); }
       UI.loading(1, 'Ready'); await wait();
       UI.showMenu('home');
       requestAnimationFrame(G.frame);
